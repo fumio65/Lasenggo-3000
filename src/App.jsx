@@ -7,6 +7,7 @@ import { PeopleScreen } from './features/session/PeopleScreen'
 import { DrinksScreen } from './features/session/DrinksScreen'
 import { StartScreen } from './features/session/StartScreen'
 import { disconnectDevice } from './features/ble/connectDevice'
+import { CleanPumpDialog } from './features/pour/CleanPumpDialog'
 import { useParticipants } from './features/session/useParticipants'
 import { initDatabase } from './features/storage/db'
 import { createSession, endSession, resumeSession, getSessionForResume } from './features/storage/sessionQueries'
@@ -33,6 +34,11 @@ function App() {
   // If the device drops, the app falls back to manual for whatever comes
   // next (agreed behavior); a session already started keeps its label.
   const [bleDeviceId, setBleDeviceId] = useState(null)
+  // app/clean-pump: null | 'open' (from the Clean pump button) | 'offer'
+  // (asked right after a session ends). Needs the device; dev builds can
+  // run it simulated so it's testable before the hardware exists.
+  const [cleanDialog, setCleanDialog] = useState(null)
+  const canClean = mode === 'hardware' || import.meta.env.DEV
 
   // UX fix: screen switches are local-state only (no router/page nav — see
   // doc/TASKS.md's Backlog "Real browser back/forward support" for the
@@ -209,6 +215,7 @@ function App() {
     // rows, so reusing them for a second session (Start session again
     // without retyping anyone) would collide on participants.id.
     clearParticipants()
+    if (canClean) setCleanDialog('offer')
     triggerSync() // session just ended — a natural moment to push it (backend/sync-job)
   }
 
@@ -319,11 +326,20 @@ function App() {
           onViewPeople={() => setScreen('people')}
           onViewDrinks={() => setScreen('drinks')}
           mode={mode}
+          onCleanPump={() => setCleanDialog('open')}
+          canClean={canClean}
           onChangeMode={() => {
             disconnectDevice(bleDeviceId)
             setBleDeviceId(null)
             setMode(null)
           }}
+        />
+      )}
+      {cleanDialog && mode != null && !sessionId && (
+        <CleanPumpDialog
+          deviceId={bleDeviceId}
+          offer={cleanDialog === 'offer'}
+          onClose={() => setCleanDialog(null)}
         />
       )}
       <div className="fixed bottom-2 right-2 flex flex-col items-end gap-1 text-[10px]">

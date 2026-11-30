@@ -68,13 +68,27 @@ export async function createSession(participants, name = '', drinkName = '', dri
  * drinks row that was actually "Now serving" at the moment this pour
  * happened, so remaining-volume math can later be computed exactly per
  * drink regardless of how many times the session switches back and
- * forth. Left null for PASS/PAUSE/RESUME. */
-export async function logEvent(sessionId, participantId, type, volume = null, note = null, drinkId = null) {
+ * forth. Left null for PASS/PAUSE/RESUME.
+ * `standIn` (app/stand-in-drink) is `{ kind: 'salo' | 'extra',
+ * forParticipantId }` for a POUR drunk outside the drinker's own turn —
+ * see db.js's migrateAddEventStandIn. Omitted for everything else. */
+export async function logEvent(sessionId, participantId, type, volume = null, note = null, drinkId = null, standIn = null) {
   const db = getDatabase()
   const id = crypto.randomUUID()
   await db.run(
-    'INSERT INTO events (id, session_id, participant_id, type, volume, note, drink_id, timestamp, synced) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)',
-    [id, sessionId, participantId, type, volume, note, drinkId, new Date().toISOString()],
+    'INSERT INTO events (id, session_id, participant_id, type, volume, note, drink_id, pour_kind, for_participant_id, timestamp, synced) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+    [
+      id,
+      sessionId,
+      participantId,
+      type,
+      volume,
+      note,
+      drinkId,
+      standIn?.kind ?? null,
+      standIn?.forParticipantId ?? null,
+      new Date().toISOString(),
+    ],
     false,
   )
   return id
@@ -403,9 +417,11 @@ export async function endSession(sessionId) {
 export async function getSessionEvents(sessionId) {
   const db = getDatabase()
   const result = await db.query(
-    `SELECT e.id, e.type, e.volume, e.note, e.drink_id, e.outcome, e.left_ml, e.timestamp, e.participant_id, p.name as participant_name, d.name as drink_name
+    `SELECT e.id, e.type, e.volume, e.note, e.drink_id, e.outcome, e.left_ml, e.timestamp, e.participant_id, p.name as participant_name, d.name as drink_name,
+       e.pour_kind, e.for_participant_id, f.name as for_participant_name
      FROM events e
      JOIN participants p ON p.id = e.participant_id
+     LEFT JOIN participants f ON f.id = e.for_participant_id
      LEFT JOIN drinks d ON d.id = e.drink_id
      WHERE e.session_id = ?
      ORDER BY e.timestamp DESC`,

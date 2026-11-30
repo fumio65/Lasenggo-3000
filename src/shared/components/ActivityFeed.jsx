@@ -95,12 +95,16 @@ function describe(event) {
     // drink's name and, for a measured partial (load cell, later), how much
     // was left.
     const parts = ['poured']
+    // app/stand-in-drink: drank outside their own turn.
+    if (event.pour_kind === 'salo') parts.push(`for ${event.for_participant_name ?? 'someone'}`)
+    if (event.pour_kind === 'extra') parts.push('extra shot')
+    if (event.pour_kind === 'welcome') parts.push('welcome drink')
     if (event.drink_name) parts.push(event.drink_name)
     const outcome = describeOutcome(event)
     if (outcome) parts.push(outcome)
     return parts.join(' · ')
   }
-  if (event.type === 'PASS') return 'passed'
+  if (event.type === 'PASS') return event.pour_kind === 'welcome' ? 'passed · welcome drink' : 'passed'
   if (event.type === 'PAUSE') return `paused${event.note ? ` (${event.note})` : ''}`
   if (event.type === 'RESUME') return 'resumed'
   if (event.type === 'TIMEOUT') return `ran out of time${event.note ? ` (${event.note})` : ''}`

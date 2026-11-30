@@ -118,6 +118,14 @@ events (
                                -- null = never recorded (app/drink-outcome)
   left_ml integer,            -- POUR only: estimated mL left in the cup
                                -- (0 finished, whole pour for tapon)
+  pour_kind text,             -- POUR (PASS for 'welcome'): 'salo' (drank someone else's turn
+                               -- for them) | 'extra' (extra shot while someone
+                               -- else's turn waited) | 'welcome' (handed to
+                               -- someone who just arrived); null = own turn
+                               -- (app/stand-in-drink, app/welcome-drink)
+  for_participant_id uuid references participants(id),
+                               -- whose turn it was, for salo/extra; else null
+                               -- (null for welcome)
   timestamp timestamptz
 )
 
@@ -162,7 +170,8 @@ Custom GATT service, advertised as `"Lasenggo3000"`.
 |---|---|
 | `POUR` | Trigger pour for current person at the configured volume |
 | `TARE` | Re-zero the load cell |
-| `STOP` | Emergency stop pump mid-pour |
+| `STOP` | Emergency stop pump mid-pour, or end a `CLEAN` cycle early |
+| `CLEAN:<seconds>` | Run the pump continuously for `<seconds>` to rinse the pump and hose with water (app/clean-pump; the app offers 30 or 60). Ignores pour volume and cup-state rules: the user has put the intake in water and a container under the nozzle |
 
 **STATUS characteristic (Notify, ESP32 → App):**
 | Status | Meaning |
@@ -174,6 +183,8 @@ Custom GATT service, advertised as `"Lasenggo3000"`.
 | `POURED` | Pour completed |
 | `HAS_DRINK` | Liquid confirmed (LED on) |
 | `EMPTY` | Cup emptied/removed (LED off) |
+| `CLEANING` | Clean cycle running (pump on) |
+| `CLEANED` | Clean cycle finished or stopped |
 
 Any change to this command/status vocabulary must be reflected here and in firmware +
 app code in the same PR — this table is the contract between the two codebases.

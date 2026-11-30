@@ -104,6 +104,31 @@ export function useTurnManager(participants, { onEvent, passLimit = null, paused
     [participants, currentIndex, passStreaks, onEvent, advanceTurn],
   )
 
+  // app/stand-in-drink: someone other than the current person drinks
+  // while it's still the current person's turn. 'salo' = drinking that
+  // turn for them: logged as the drinker's POUR, and counted as a pass on
+  // the saved person's streak (they didn't drink, so salo can't be used to
+  // dodge the pass limit). 'extra' = an extra shot while the turn waits:
+  // nobody's streak changes. Never advances here — after the outcome the
+  // caller advances for a salo (the saved person's turn is done) and
+  // doesn't for an extra (the turn comes back to the same person). Same
+  // one-level undo snapshot as Pass/Pour.
+  const onStandInPour = useCallback(
+    (drinker, kind) => {
+      const turnOwner = participants[currentIndex]
+      if (!drinker || !turnOwner) return
+      // app/welcome-drink: 'welcome' (a drink handed to someone who just
+      // arrived) behaves like 'extra' but isn't tied to anyone's turn.
+      const forParticipantId = kind === 'welcome' ? null : turnOwner.id
+      onEvent?.('POUR', drinker, { kind, forParticipantId })
+      setUndoSnapshot({ currentIndex, passStreaks })
+      if (kind === 'salo') {
+        setPassStreaks((prev) => ({ ...prev, [turnOwner.id]: (prev[turnOwner.id] ?? 0) + 1 }))
+      }
+    },
+    [participants, currentIndex, passStreaks, onEvent],
+  )
+
   const undoTurn = useCallback(() => {
     if (!undoSnapshot) return
     setCurrentIndex(undoSnapshot.currentIndex)
@@ -121,6 +146,7 @@ export function useTurnManager(participants, { onEvent, passLimit = null, paused
     current,
     onPass,
     onPourConfirmed,
+    onStandInPour,
     advanceTurn,
     currentPassStreak,
     isOverPassLimit,

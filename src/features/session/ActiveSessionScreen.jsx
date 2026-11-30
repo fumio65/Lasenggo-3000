@@ -462,6 +462,9 @@ export function ActiveSessionScreen({
   // out rather than drunk and is easy to hit by mistake next to Finished.
   // Finished stays one tap: it's the common case.
   const [confirmingTapon, setConfirmingTapon] = useState(false)
+  // app/stand-in-drink: which "someone else drinks" picker is open —
+  // 'salo' (Drink for them) or 'extra' (Extra shot) — or null.
+  const [standInPicker, setStandInPicker] = useState(null)
 
   // app/confirm-exit-session: "Back" used to call onExit directly, which
   // ends the session in the DB right away — one stray tap during a round
@@ -534,6 +537,9 @@ export function ActiveSessionScreen({
   // (same as ParticipantList's own add), so someone added mid-session
   // shows up in autocomplete next time too, not just people added at
   // Start Session.
+  // app/welcome-drink: returns the new participant's id once their row is
+  // saved, so the sheet can offer them a welcome drink (handleWelcome) —
+  // never before the person the POUR belongs to exists.
   async function handleAddParticipant(name) {
     const trimmed = name.trim()
     if (!trimmed) return
@@ -545,10 +551,45 @@ export function ActiveSessionScreen({
     }
     const id = onAddParticipant?.(trimmed, personId)
     if (id && sessionId) {
-      addSessionParticipant(sessionId, id, trimmed, personId).catch((err) =>
-        console.error('Failed to add participant to session', err),
-      )
+      try {
+        await addSessionParticipant(sessionId, id, trimmed, personId)
+      } catch (err) {
+        console.error('Failed to add participant to session', err)
+        return
+      }
+      // Only offered once their row exists, so a welcome POUR/PASS never
+      // lands before the person it belongs to.
+      setArrivals((prev) => [...prev, { id, name: trimmed }])
     }
+  }
+
+  // app/welcome-drink: people added in this sheet visit who haven't been
+  // offered their welcome drink yet. Pour closes the sheet so the
+  // Finished/Tapon prompt is right there; once answered, the sheet comes
+  // back by itself if anyone's still waiting (see handleOutcome), so three
+  // arrivals don't mean reopening it three times. Done (closing the sheet
+  // yourself) drops whoever's left with nothing logged — the path for
+  // groups that don't do welcome drinks.
+  const [arrivals, setArrivals] = useState([])
+
+  function handleWelcome(participant) {
+    setArrivals((prev) => prev.filter((a) => a.id !== participant.id))
+    setManagingParticipants(false)
+    startPour(participant, 'welcome')
+  }
+
+  // Not wanting a welcome drink yet counts as a pass in their stats and the
+  // log, but not toward the pass limit — it wasn't their turn in the circle.
+  function handleWelcomePass(participant) {
+    setArrivals((prev) => prev.filter((a) => a.id !== participant.id))
+    logEvent(sessionId, participant.id, 'PASS', null, null, null, { kind: 'welcome', forParticipantId: null })
+      .then(refreshEvents)
+      .catch((err) => console.error('Failed to log welcome pass', err))
+  }
+
+  function closeParticipantManager() {
+    setArrivals([])
+    setManagingParticipants(false)
   }
 
   const activeCount = participants.length - pausedIds.size
@@ -574,6 +615,7 @@ export function ActiveSessionScreen({
     currentIndex,
     onPass,
     onPourConfirmed,
+    onStandInPour,
     advanceTurn,
     currentPassStreak,
     isOverPassLimit,
@@ -582,10 +624,10 @@ export function ActiveSessionScreen({
   } = useTurnManager(participants, {
     passLimit,
     pausedIds,
-    onEvent: (type, participant) => {
+    onEvent: (type, participant, standIn = null) => {
       const volume = type === 'POUR' ? volumeIdRef.current : null
       const drinkId = type === 'POUR' ? currentDrinkIdRef.current : null
-      logEvent(sessionId, participant.id, type, volume, null, drinkId)
+      logEvent(sessionId, participant.id, type, volume, null, drinkId, standIn)
         .then((eventId) => {
           setLastEvent({ id: eventId, type, participant })
           if (type === 'POUR') {
@@ -682,9 +724,14 @@ export function ActiveSessionScreen({
   // command -> wait for STATUS: POURED) until `app/ble-commands` +
   // `app/ble-status-subscription` exist. Guarded by `isPouring` so a
   // double-click can't fire two pours for the same turn.
-  function handlePour() {
-    if (isPouring || pendingPour || !current) return
-    const pourer = current
+  // app/stand-in-drink: `kind` is null for an ordinary pour on the current
+  // person's own turn, or 'salo'/'extra' when `drinker` is someone else
+  // drinking while it's still the current person's turn (see
+  // useTurnManager's onStandInPour). Same pour/outcome flow either way.
+  function startPour(drinker, kind = null) {
+    if (isPouring || pendingPour || !current || !drinker) return
+    const pourer = drinker
+    const turnOwner = current
     pourSeqRef.current += 1
     const key = pourSeqRef.current
     setIsPouring(true)
@@ -694,15 +741,31 @@ export function ActiveSessionScreen({
     setTimeout(() => {
       setPendingPour({
         participant: pourer,
+        kind,
+        forParticipant: kind === 'salo' || kind === 'extra' ? turnOwner : null,
         key,
         eventId: null,
         volumeId: volumeIdRef.current,
         drinkName: currentDrink?.name ?? null,
       })
-      onPourConfirmed({ advance: false })
+      if (kind) onStandInPour(pourer, kind)
+      else onPourConfirmed({ advance: false })
       setIsPouring(false)
     }, mode === 'manual' ? 0 : 900)
   }
+
+  function handlePour() {
+    startPour(current)
+  }
+
+  function handlePickStandIn(drinker) {
+    const kind = standInPicker
+    setStandInPicker(null)
+    if (kind) startPour(drinker, kind)
+  }
+
+  // Who can step in: anyone in the round except the person whose turn it is.
+  const standInCandidates = participants.filter((p) => p.id !== current?.id && !pausedIds.has(p.id))
 
   // app/drink-outcome: records the outcome on the POUR row, then moves the
   // turn on. Only advances if the turn is still on the drinker: if they
@@ -714,7 +777,14 @@ export function ActiveSessionScreen({
     setPourOutcome(pendingPour.eventId, outcome, leftMlFor(outcome, pouredMl))
       .then(refreshEvents)
       .catch((err) => console.error('Failed to save drink outcome', err))
-    if (current?.id === pendingPour.participant.id) advanceTurn()
+    // app/stand-in-drink: a salo finishes the saved person's turn, so the
+    // turn moves on from them; an extra shot or a welcome drink doesn't, so
+    // the turn stays with the person who was waiting.
+    const turnOwnerId = pendingPour.forParticipant?.id ?? pendingPour.participant.id
+    const endsTurn = !pendingPour.kind || pendingPour.kind === 'salo'
+    if (endsTurn && current?.id === turnOwnerId) advanceTurn()
+    // app/welcome-drink: more arrivals still waiting — bring the sheet back.
+    if (pendingPour.kind === 'welcome' && arrivals.length > 0) setManagingParticipants(true)
     setPendingPour(null)
     setConfirmingTapon(false)
   }
@@ -997,7 +1067,11 @@ export function ActiveSessionScreen({
               onPause={pauseParticipant}
               onResume={resumeParticipant}
               onAdd={handleAddParticipant}
-              onClose={() => setManagingParticipants(false)}
+              arrivals={arrivals.filter((a) => !pausedIds.has(a.id))}
+              canWelcome={!pendingPour && !isPouring && Boolean(current)}
+              onWelcome={handleWelcome}
+              onWelcomePass={handleWelcomePass}
+              onClose={closeParticipantManager}
             />
           )}
 
@@ -1535,6 +1609,9 @@ export function ActiveSessionScreen({
                 <p className="text-xs text-paper-dim">
                   ~{approxMlForVolume(pendingPour.volumeId)} mL
                   {pendingPour.drinkName ? ` of ${pendingPour.drinkName}` : ''}
+                  {pendingPour.kind === 'salo' && ` · for ${pendingPour.forParticipant.name}`}
+                  {pendingPour.kind === 'extra' && ` · extra shot, then back to ${pendingPour.forParticipant.name}`}
+                  {pendingPour.kind === 'welcome' && ' · welcome drink'}
                 </p>
               </div>
               {/* Two choices only. "Left some" was dropped: the cup's LED
@@ -1561,7 +1638,8 @@ export function ActiveSessionScreen({
               </div>
             </div>
           ) : (
-            <div className="grid w-full max-w-md grid-cols-2 gap-4">
+            <div className="w-full max-w-md space-y-3">
+            <div className="grid w-full grid-cols-2 gap-4">
               <button
                 type="button"
                 onClick={onPass}
@@ -1579,6 +1657,26 @@ export function ActiveSessionScreen({
               >
                 {isPouring ? 'Pouring…' : 'Pour'}
               </button>
+            </div>
+            {/* app/stand-in-drink: someone else drinks while it's still the
+                current person's turn. Quiet pills under Pass/Pour so the
+                ember accent stays on the main action. */}
+            <div className="flex justify-center gap-2">
+              {[
+                ['salo', 'Drink for them'],
+                ['extra', 'Extra shot'],
+              ].map(([kind, label]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => setStandInPicker(kind)}
+                  disabled={isPouring || standInCandidates.length === 0}
+                  className="rounded-full px-4 py-2 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 disabled:opacity-40"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             </div>
           )}
 
@@ -1619,6 +1717,55 @@ export function ActiveSessionScreen({
           drinks={allDrinksForLog}
         />
       </div>
+
+      {/* app/stand-in-drink: pick who drinks, either for the current person
+          (salo) or as an extra shot while their turn waits. Same dialog
+          shape as the Tapon confirm below. */}
+      {standInPicker && current && !pendingPour && (
+        <div
+          className="fixed inset-0 z-30 flex items-end justify-center bg-ink/70 p-4 backdrop-blur-sm sm:items-center"
+          onClick={() => setStandInPicker(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="stand-in-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-3 rounded-2xl bg-smoke p-5 ring-1 ring-smoke-light"
+          >
+            <div className="space-y-1">
+              <h2 id="stand-in-title" className="font-display text-base font-semibold text-paper">
+                {standInPicker === 'salo' ? `Who's drinking for ${current.name}?` : 'Who wants an extra shot?'}
+              </h2>
+              <p className="text-sm text-paper-dim">
+                {standInPicker === 'salo'
+                  ? `Counts as a pass for ${current.name}. The turn moves on after.`
+                  : `${current.name}'s turn waits until they're done.`}
+              </p>
+            </div>
+            <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto">
+              {standInCandidates.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => handlePickStandIn(p)}
+                  className="truncate rounded-xl bg-ink px-3 py-3 text-sm font-semibold text-paper ring-1 ring-smoke-light transition hover:bg-smoke-light active:scale-95"
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setStandInPicker(null)}
+              className="w-full rounded-xl px-3 py-2 text-sm font-semibold text-paper ring-1 ring-smoke-light transition hover:bg-smoke-light active:scale-95"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* app/drink-outcome: Tapon confirm. Same dialog shape as History's
           delete confirm. Rendered only while a pour is still pending, so an

@@ -184,7 +184,7 @@ async function syncParticipants(db) {
 
 async function syncEvents(db) {
   const result = await db.query(
-    'SELECT id, session_id, participant_id, type, volume, note, outcome, left_ml, timestamp FROM events WHERE synced = 0',
+    'SELECT id, session_id, participant_id, type, volume, note, outcome, left_ml, pour_kind, for_participant_id, timestamp FROM events WHERE synced = 0',
   )
   const rows = result.values ?? []
   if (rows.length === 0) return 0
@@ -205,6 +205,9 @@ async function syncEvents(db) {
     // upsert-by-id turns the second push into an update.
     outcome: r.outcome,
     left_ml: r.left_ml,
+    // app/stand-in-drink: who drank outside their own turn, and for whom.
+    pour_kind: r.pour_kind,
+    for_participant_id: r.for_participant_id,
     timestamp: r.timestamp,
   }))
   const { error } = await supabase.from('events').upsert(payload)

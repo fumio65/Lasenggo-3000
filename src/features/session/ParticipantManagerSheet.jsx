@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { GlassIcon } from '../../shared/components/GlassIcon'
 
 const PAUSE_REASONS = ['Drunk', 'Went home', 'Ran away', 'Emergency', 'Other']
 
@@ -26,6 +27,10 @@ export function ParticipantManagerSheet({
   onPause,
   onResume,
   onAdd,
+  arrivals = [],
+  canWelcome = false,
+  onWelcome,
+  onWelcomePass,
   onClose,
 }) {
   const [editingId, setEditingId] = useState(null)
@@ -61,8 +66,8 @@ export function ParticipantManagerSheet({
     e.preventDefault()
     const trimmed = newName.trim()
     if (!trimmed) return
-    onAdd(trimmed)
     setNewName('')
+    onAdd(trimmed)
   }
 
   return (
@@ -185,6 +190,63 @@ export function ParticipantManagerSheet({
             Add
           </button>
         </form>
+
+        {/* app/welcome-drink: some groups hand a drink to whoever just
+            arrived, some don't. Everyone added here lands in "Just
+            arrived" with their own Pass / Pour — nothing happens unless
+            tapped, and Done drops whoever's left with nothing logged.
+            Before anyone's added it's a greyed placeholder, so the option
+            is visible without being in the way. */}
+        {arrivals.length === 0 ? (
+          <div className="-mt-1 flex items-center gap-3 rounded-xl bg-ink px-3 py-2.5 opacity-50 ring-1 ring-smoke-light">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-smoke text-paper-dim">
+              <GlassIcon />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-paper-dim">Hand them a welcome drink</span>
+              <span className="block text-xs text-paper-dim/70">Add someone first</span>
+            </span>
+          </div>
+        ) : (
+          <div className="-mt-1 space-y-2 rounded-xl bg-ember/10 p-3 ring-1 ring-ember/60">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ember text-ink">
+                <GlassIcon />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-paper">
+                  Just arrived · welcome drink{arrivals.length > 1 ? 's' : ''}
+                </p>
+                <p className="text-xs text-paper-dim/70">
+                  {canWelcome ? 'Optional. Pass counts as a pass for them.' : 'Available after the current drink'}
+                </p>
+              </div>
+            </div>
+            <ul className="space-y-1.5">
+              {arrivals.map((a) => (
+                <li key={a.id} className="flex items-center gap-2 rounded-lg bg-ink px-3 py-2 ring-1 ring-smoke-light">
+                  <span className="min-w-0 flex-1 truncate text-sm text-paper">{a.name}</span>
+                  <button
+                    type="button"
+                    disabled={!canWelcome}
+                    onClick={() => onWelcomePass?.(a)}
+                    className="shrink-0 rounded-full px-3 py-1 text-xs font-medium text-paper-dim ring-1 ring-smoke-light transition hover:text-paper active:scale-95 disabled:opacity-40"
+                  >
+                    Pass
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canWelcome}
+                    onClick={() => onWelcome?.(a)}
+                    className="shrink-0 rounded-full bg-ember px-3 py-1 text-xs font-semibold text-ink transition active:scale-95 disabled:opacity-40"
+                  >
+                    Pour
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <p className="text-xs text-paper-dim">
           Paused participants are skipped in the turn order but stay in tonight's log. Resume

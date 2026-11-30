@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HistoryIcon } from '../../shared/components/HistoryIcon'
 import { PeopleIcon } from '../../shared/components/PeopleIcon'
 import { GlassIcon } from '../../shared/components/GlassIcon'
+import { DropletIcon } from '../../shared/components/DropletIcon'
 import { getPeople } from '../storage/peopleQueries'
 import { VolumeInput } from '../../shared/components/VolumeInput'
 import { DrinkNameInput } from '../../shared/components/DrinkNameInput'
@@ -172,6 +173,8 @@ export function ParticipantList({
   onViewDrinks,
   mode,
   onChangeMode,
+  onCleanPump,
+  canClean = false,
   dbReady = true,
 }) {
   const [firstName, setFirstName] = useState('')
@@ -465,7 +468,25 @@ export function ParticipantList({
               <GlassIcon />
               Drinks
             </button>
+            {/* app/clean-pump: rinse the pump + hose with water. Only before
+                a session, never mid-round. Disabled without the device
+                (canClean is also true in dev builds, simulated). */}
+            {onCleanPump && (
+              <button
+                type="button"
+                onClick={onCleanPump}
+                disabled={!canClean}
+                title={canClean ? 'Rinse the pump and hose with water' : 'Connect the device to clean'}
+                className="flex items-center gap-1.5 rounded-lg bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 disabled:opacity-40 disabled:hover:bg-smoke disabled:hover:text-paper-dim disabled:active:scale-100"
+              >
+                <DropletIcon />
+                Clean pump
+              </button>
+            )}
           </div>
+          {onCleanPump && !canClean && (
+            <p className="text-xs text-paper-dim/60">Connect the device to clean the pump.</p>
+          )}
         </header>
 
         <section className="space-y-3 rounded-2xl bg-smoke/60 p-4 ring-1 ring-smoke-light">
