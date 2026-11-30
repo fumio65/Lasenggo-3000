@@ -162,6 +162,7 @@ export async function initDatabase() {
   await migrateAddEventDrinkId()
   await migrateAddEventOutcome()
   await migrateAddSessionMode()
+  await migrateAddEventStandIn()
   return db
 }
 
@@ -298,6 +299,25 @@ async function migrateAddEventOutcome() {
 async function migrateAddSessionMode() {
   if (await columnExists('sessions', 'mode')) return
   await db.execute("ALTER TABLE sessions ADD COLUMN mode TEXT NOT NULL DEFAULT 'manual'")
+}
+
+/** app/stand-in-drink: adds `events.pour_kind` and
+ * `events.for_participant_id` — for a POUR someone drank outside their own
+ * turn. `pour_kind` is 'salo' (drank the current person's turn for them;
+ * `for_participant_id` = whose turn it was) or 'extra' (an extra shot while
+ * someone else's turn waits; `for_participant_id` = whose turn was held).
+ * app/welcome-drink adds 'welcome' (a drink handed to someone who just
+ * arrived; no `for_participant_id`), on a POUR, or on a PASS when they
+ * didn't want it yet. NULL on both is an ordinary pour/pass on the
+ * person's own turn — every row from before this feature, and every
+ * PAUSE/RESUME/TIMEOUT. Same idempotent pattern as the other migrations. */
+async function migrateAddEventStandIn() {
+  if (!(await columnExists('events', 'pour_kind'))) {
+    await db.execute('ALTER TABLE events ADD COLUMN pour_kind TEXT')
+  }
+  if (!(await columnExists('events', 'for_participant_id'))) {
+    await db.execute('ALTER TABLE events ADD COLUMN for_participant_id TEXT')
+  }
 }
 
 /** Returns the open connection. Throws if `initDatabase()` hasn't run yet. */

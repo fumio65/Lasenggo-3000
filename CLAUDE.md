@@ -160,3 +160,21 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   than splitting it onto its own branch, even though it's unrelated to the
   UI redesign — the user explicitly asked for this one branch to carry
   both.
+- 2026-11-30 — New feature not previously on the board:
+  `app/stand-in-drink` ("Drink for them" / "Extra shot", see
+  `doc/DECISIONS.md`). Added to `doc/TASKS.md` (unchecked until the user
+  tests it), `doc/ARCHITECTURE.md` (two new `events` columns), and
+  `doc/DECISIONS.md`. Built on `app/drink-tracking`, which the user keeps
+  stacking features on. Needs the matching Supabase migration on
+  `vpwlwpyzcgrrpyylmnlb` before sync pushes these rows.
+- 2026-11-30 — Also new, same branch: `app/welcome-drink` ("Just
+  arrived" list with Pass / Pour per new arrival in the mid-session add
+  sheet; `pour_kind = 'welcome'`, also on PASS rows). Updated
+  `doc/TASKS.md`, `doc/ARCHITECTURE.md`, `doc/DECISIONS.md`. The pending
+  Supabase migration's `pour_kind` CHECK must include 'welcome'.
+- 2026-11-30 — Also new, same branch: `app/clean-pump` (Clean pump button
+  + end-of-session offer, timed water rinse). Added `CLEAN:<seconds>` and
+  `CLEANING`/`CLEANED` to the BLE contract in `doc/ARCHITECTURE.md`,
+  pulled the PRD's "flush cycle" out of the out-of-scope list in
+  `doc/PRD.md`, and added `doc/TASKS.md` + `doc/DECISIONS.md` entries
+  (including a firmware follow-up task). Dev builds run it simulated.

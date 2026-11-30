@@ -25,8 +25,10 @@ confirms each drink, so the group gets the social ritual without manual pouring.
 - User accounts / cross-device login (history is per-device via anonymous auth, not
   shared across a group's multiple phones yet)
 - Named sessions ("Jojo's Birthday"), leaderboard ranking across sessions, QR pairing
-- Per-liquid-type calibration, battery reporting, flush cycle
-  (all approved as fast-follow features, not required for MVP — see TASKS.md backlog)
+- Per-liquid-type calibration, battery reporting
+  (all approved as fast-follow features, not required for MVP — see TASKS.md backlog).
+  The flush cycle was pulled forward as app/clean-pump (a timed water rinse of the
+  pump and hose, `CLEAN:<seconds>` in ARCHITECTURE.md's BLE API).
 
 ## Success Metrics
 - Pour accuracy: dispensed volume within ±10% of configured setting (Light/Standard/Heavy)

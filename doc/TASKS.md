@@ -1491,3 +1491,23 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       disconnect. Remaining: test on a real phone with the ESP32, and GATT
       commands/status (app/ble-commands, app/ble-status-subscription) once
       the firmware defines its UUIDs; Pour is still simulated in device mode.
+- [ ] app/stand-in-drink: "Drink for them" (salo: someone drinks the
+      current person's turn for them, counts as a pass for that person,
+      turn continues in normal order) and "Extra shot" (someone drinks now,
+      the turn waits and comes back). Logged as the drinker's POUR with new
+      events.pour_kind / for_participant_id columns (local migration +
+      sync; Supabase migration needed), shown in the activity feed as
+      "poured · for Juan" / "poured · extra shot" — see DECISIONS.md.
+- [ ] app/welcome-drink: "Just arrived" list in the mid-session
+      add-participant sheet, Pass / Pour per new arrival (optional; Done
+      skips the rest). Pour: turn stays put, sheet reopens for the next
+      arrival. Pass: counts in stats, not the pass limit. Logged with
+      pour_kind 'welcome' — see DECISIONS.md.
+- [ ] app/clean-pump: "Clean pump" button on Who's joining (next to People/
+      Drinks) and an offer right after ending a session; dialog with
+      setup steps, 30s/60s timed rinse, countdown + Stop, Run again.
+      Disabled in manual mode (dev builds run it simulated). New BLE
+      command CLEAN:<seconds> + CLEANING/CLEANED status in ARCHITECTURE.md;
+      simulated until app/ble-commands exists — see DECISIONS.md.
+- [ ] fw follow-up for app/clean-pump: handle CLEAN:<seconds> (pump on for
+      that long, STOP ends it early) and send CLEANING / CLEANED.

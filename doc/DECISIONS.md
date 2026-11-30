@@ -2306,3 +2306,79 @@ retries, manual still works mid-search), and no Bluetooth ("isn't
 available here"); 14/14 checks, no page errors. Not verified: an actual
 Android build/permission flow and a real scan; this environment has no
 Android SDK or Bluetooth radio, and there's no device to find yet.
+
+## Someone else drinks: "Drink for them" (salo) and "Extra shot"
+
+**Decision**: two quiet buttons under Pass/Pour while it's someone's turn.
+"Drink for them" (salo): pick another active participant, who drinks the
+current person's turn for them. "Extra shot": pick someone who wants a
+drink now; the current person's turn waits and comes back to them. Both
+go through the normal Pour → Finished/Tapon flow and are logged as the
+drinker's POUR, so the mL lands on whoever actually drank it. Two new
+`events` columns record it: `pour_kind` ('salo' | 'extra') and
+`for_participant_id` (whose turn it was). After a salo the turn moves on
+in the usual order (the saved person's turn is done), and it counts as a
+pass on the saved person's pass streak. An extra shot changes no streak
+and doesn't advance the turn. Undo works the same as for a normal pour.
+
+**Why**: user-requested ("what if other participants want to drink").
+Answers chosen with the user: build both now; after a salo, the circle
+continues in normal order rather than from the stand-in; a salo counts
+as a pass for the saved person, otherwise salo would be a way around the
+pass limit; button label "Drink for them" over "Salo" so it reads clearly
+to someone who doesn't know the term. Logging it as the drinker's POUR
+(rather than a separate event type) keeps every existing stat, drink
+depletion and history query correct without changes.
+
+## Welcome drink for someone who just arrived (opt-in)
+
+**Decision**: everyone added in the mid-session "Manage participants"
+sheet goes on a "Just arrived" list under the add form, each with their
+own **Pass** and **Pour**. Before anyone's added, a greyed placeholder
+("Hand them a welcome drink · Add someone first") shows the option exists.
+- Pour closes the sheet and runs the normal Finished/Tapon flow, logged as
+  their POUR with `pour_kind = 'welcome'` (no `for_participant_id`). It
+  behaves like an extra shot: the turn stays with whoever had it, no pass
+  streak changes. After the outcome, the sheet reopens by itself if anyone
+  on the list is still waiting, so several arrivals are one tap each.
+- Pass logs a PASS with `pour_kind = 'welcome'` ("passed · welcome
+  drink"): it counts as a pass in their stats, but not toward the pass
+  limit, since it wasn't their turn in the circle. Not undoable (it never
+  goes through the turn manager's one-level undo).
+- Done drops whoever's left on the list with nothing logged.
+Pour/Pass are disabled while another drink is still waiting on
+Finished/Tapon, since only one drink is in progress at a time.
+
+**Why**: user-requested. Some groups hand a drink to whoever just arrived,
+and some don't, so it had to be the user's choice per person. Iterations
+with the user: first a checkbox ticked before Add; then a single button
+enabled only after someone's added; then a list, because several people
+often arrive together and one of them may not want to drink yet ("it
+should be considered as passed"). Keeping it out of the pass limit was
+Claude's call (not a circle turn) and is easy to flip if the user wants
+it counted. Groups that don't do this just tap Done.
+
+## Clean pump: timed water rinse of the pump and hose
+
+**Decision**: a "Clean pump" button on the Who's joining screen (next to
+People and Drinks), plus an offer ("Clean the pump before packing up?")
+right after a session ends. It's never available mid-round. The dialog
+walks through setup (intake hose in clean water, empty container under
+the nozzle, run 2-3 times, run once more out of the water to dry), then
+runs a timed cycle (30s or 60s) with a countdown bar and Stop, and offers
+Run again afterwards. While the pump is running the dialog can only be
+left with Stop or by letting it finish. New BLE command `CLEAN:<seconds>`
+(STOP ends it early) and statuses `CLEANING` / `CLEANED` in
+ARCHITECTURE.md. Disabled in manual mode with "Connect the device to
+clean the pump"; dev builds (`npm run dev`) enable it, simulated, so it
+can be tested before the hardware exists.
+
+**Why**: user-requested, to rinse the peristaltic pump and food-grade hose
+with water after use (the PRD's "flush cycle" fast-follow, pulled
+forward). Choices made with the user: before a session plus the
+end-of-session offer, not mid-round; a timed cycle with Stop rather than
+hold-to-run; show it disabled rather than hide it without the device. The
+app sends a duration rather than separate on/off commands so the pump
+still stops on its own if Bluetooth drops mid-rinse. Simulated like Pour
+until the firmware defines its GATT UUIDs; `src/features/ble/cleanPump.js`
+is the only place that changes then.
