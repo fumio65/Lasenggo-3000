@@ -2771,3 +2771,22 @@ alter table public.events add constraint events_ml_check check (ml is null or ml
 alter table public.events add constraint events_volume_check
   check (volume is null or volume in ('light', 'standard', 'heavy', 'custom'));
 ```
+
+## Dark / OLED use a deep accent with white text, like White
+
+**Decision**: on Dark and OLED the accent is a saturated mid-tone
+(OKLCH L 0.60, C 0.19 at the preset's hue; Ocean = `#0c81e4`) with white
+text on it, instead of the earlier pale pastel (L 0.74) with near-black
+text. `autoTextOn` now picks white whenever white reaches 3.5:1 on the
+fill, else near-black (it used to pick whichever contrasted more). The
+pour scale is spread around the new accent (Light L 0.84, Heavy L 0.55),
+and OLED's cards / borders were lifted (L 0.20 / 0.285) so they show on
+true black. White is unchanged.
+
+**Why**: user feedback: the default theme looked good on White but not on
+Dark / OLED. The pastel accent with dark labels made Start session, Pour
+and the selected portion look washed out, almost disabled, and nothing
+like White's cobalt; OLED cards were ~1.1:1 against the black. One
+mid-tone accent can't hit 4.5:1 both as a white-text fill and as text on
+dark cards, so it sits at ~4:1 / ~4.6:1, the same tradeoff White already
+makes (and close to native dark-mode blues).

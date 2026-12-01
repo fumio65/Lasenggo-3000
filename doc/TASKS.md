@@ -1758,3 +1758,13 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       Notes: first tried name + size on one row; the user pointed out a
       long name got cut off, so they were stacked. Tested by the user in
       their own browser (npm run dev).
+- [x] app/dark-theme-polish: Dark and OLED now match White's look. The
+      accent there is a deep, saturated color with white text (Ocean
+      `#0c81e4`) instead of a pale pastel with dark text, for every
+      preset; `autoTextOn` prefers white at >= 3.5:1; Light / Heavy pour
+      colors respaced around it (Heavy stays readable as chip text);
+      OLED cards and borders lifted so they show on black. White
+      unchanged. See `doc/DECISIONS.md`.
+      Notes: checked in Chrome (start screen, Who's joining, Session
+      settings, Menu, Theme) in all three appearances, then tested by the
+      user in their own browser (npm run dev).
