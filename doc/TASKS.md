@@ -1506,6 +1506,18 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       skips the rest). Pour: turn stays put, sheet reopens for the next
       arrival. Pass: counts in stats, not the pass limit. Logged with
       pour_kind 'welcome' — see DECISIONS.md.
+- [x] backend/events-pour-kind-migration: applied the Supabase migration
+      the two entries above were waiting on (`events.pour_kind` text with
+      CHECK in ('salo', 'extra', 'welcome'), `events.for_participant_id`
+      uuid references participants(id)) on project lasenggo-3000.
+      Notes: the user saw the sync status stuck on "error" right after a
+      Reset all data. Cause: every push sent the two columns and Supabase
+      rejected the batch ("column events.pour_kind does not exist"); the
+      pull also asked for them, so it failed too. The reset wasn't the
+      cause. The user ran the SQL in the Supabase SQL Editor; verified by
+      the user: sync shows "done" after reload, and
+      `lasenggo.remoteResetPending` is null (the reset's online delete
+      went through).
 - [ ] app/clean-pump: "Clean pump" button on Who's joining (next to People/
       Drinks) and an offer right after ending a session; dialog with
       setup steps, 30s/60s timed rinse, countdown + Stop, Run again.

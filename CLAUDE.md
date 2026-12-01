@@ -280,3 +280,13 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   again). Any new table holding user data must be added to
   `storage/resetQueries.js` and, if synced, `sync/remoteReset.js`.
   Updated `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.
+- 2026-12-01 — Supabase fix, same batched branch: the
+  `app/stand-in-drink` / `app/welcome-drink` migration (`events.pour_kind`,
+  `events.for_participant_id`) had never been applied, so every sync
+  failed ("sync: error"). The user applied it in the SQL Editor; logged in
+  `doc/TASKS.md` as backend/events-pour-kind-migration. Lesson: when a
+  feature adds a synced column, the Supabase migration must be applied
+  (and checked) before testing, or sync breaks for every row, not just
+  the new ones. A quick read-only check is a REST
+  `select=<column>&limit=0` on the table with the publishable key from
+  `.env`.
