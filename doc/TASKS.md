@@ -1529,3 +1529,13 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       their own browser (npm run dev). Open follow-up: the native Android
       splash is still the old dark image, so it clashes with the White
       default on launch.
+- [x] app/smooth-drag-reorder: rebuilt drag-to-reorder on Who's joining.
+      The dragged row follows the finger directly (DOM transform, no React
+      render per move), the other rows slide aside to open a gap, and the
+      list reorders once, on drop, after the row glides into the gap.
+      Bigger 44px grip handle (SVG dots), auto-scroll near the screen
+      edges, a cancelled touch puts the row back. Arrow buttons unchanged
+      (same FLIP slide, same easing) — see DECISIONS.md.
+      Notes: reported by the user as jerky and not smooth; root cause was
+      reordering on every midpoint crossing (the row jumped a full row per
+      swap). Committed at the user's go-ahead after their test pass.
