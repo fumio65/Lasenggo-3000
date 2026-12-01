@@ -248,7 +248,9 @@ export function ParticipantList({
   useEffect(() => {
     if (!dbReady) return
     getPeople()
-      .then(setPeopleOptions)
+      // app/hide-person: hidden people aren't suggested (typing their full
+      // name still finds them, and findOrCreatePerson unhides them).
+      .then((people) => setPeopleOptions(people.filter((p) => !p.hidden_at)))
       .catch((err) => console.error('Failed to load people roster', err))
   }, [dbReady])
 

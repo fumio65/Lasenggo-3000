@@ -66,7 +66,7 @@ export async function runSync() {
  * signs in). */
 async function syncPeople(db, deviceId) {
   const result = await db.query(
-    'SELECT id, name, created_at, last_used_at FROM people WHERE synced = 0',
+    'SELECT id, name, created_at, last_used_at, hidden_at FROM people WHERE synced = 0',
   )
   const rows = result.values ?? []
   if (rows.length === 0) return 0
@@ -77,6 +77,7 @@ async function syncPeople(db, deviceId) {
     name: r.name,
     created_at: r.created_at,
     last_used_at: r.last_used_at,
+    hidden_at: r.hidden_at, // app/hide-person
   }))
 
   const { error } = await supabase.from('people').upsert(payload)

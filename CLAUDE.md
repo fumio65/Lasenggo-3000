@@ -290,3 +290,10 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   the new ones. A quick read-only check is a REST
   `select=<column>&limit=0` on the table with the publishable key from
   `.env`.
+- 2026-12-01 — New feature, same batched branch: `app/hide-person`
+  (People: hide instead of delete, all behind a secret 5-tap unlock on
+  the People title; hidden people are left out of name suggestions,
+  History session lists/logs and drink "Who loves it", but drink totals
+  still count them). New `people.hidden_at` (local + Supabase). Any new
+  screen that lists people by name should respect `hidden_at`. Updated
+  `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.

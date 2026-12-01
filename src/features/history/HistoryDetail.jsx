@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useSessionDetail } from './useSessionDetail'
 import { deleteSession } from '../storage/sessionQueries'
 import { BackIcon } from '../../shared/components/BackIcon'
@@ -128,8 +128,40 @@ function drinkStatusLabel(drink, events) {
   return 'Served'
 }
 
+// app/hide-person: a hidden person is left off a past session's screen
+// (their row and their Activity log lines), but their drinks still count
+// in the Drinks section's poured/remaining amounts, so the bottle numbers
+// never change. 5 quick taps on the session title show them until this
+// screen is left, same secret as the People title.
+const SECRET_TAPS = 5
+const SECRET_TAP_WINDOW_MS = 1500
+
 export function HistoryDetail({ sessionId, onBack, onResume }) {
-  const { detail, events, drinks, loading } = useSessionDetail(sessionId)
+  const { detail, events: rawEvents, drinks, loading } = useSessionDetail(sessionId)
+  const [revealed, setRevealed] = useState(false)
+  const titleTaps = useRef([])
+
+  function handleTitleTap() {
+    const now = Date.now()
+    const recent = titleTaps.current.filter((t) => now - t < SECRET_TAP_WINDOW_MS)
+    recent.push(now)
+    titleTaps.current = recent
+    if (recent.length >= SECRET_TAPS) {
+      titleTaps.current = []
+      setRevealed((r) => !r)
+    }
+  }
+
+  // Every event, for the Drinks section's amounts; `shownEvents` is what
+  // the Activity log lists. A stand-in pour by a visible person for a
+  // hidden one stays, reading "poured · for someone".
+  const events = rawEvents
+  const shownEvents = revealed
+    ? rawEvents
+    : rawEvents
+        .filter((e) => !e.participant_hidden)
+        .map((e) => (e.for_participant_hidden ? { ...e, for_participant_name: null } : e))
+  const shownParticipants = (detail?.participants ?? []).filter((p) => revealed || !p.hidden)
   // app/history-swipe-delete (detail-screen follow-up): same confirm-
   // then-delete pattern as HistoryList's swipe-to-delete, just reached
   // via a plain button here instead of a swipe gesture — a single
@@ -155,15 +187,15 @@ export function HistoryDetail({ sessionId, onBack, onResume }) {
   // than getSessionDetail's SQL, so it's computed exactly the way the live
   // session panel computes it (summarizeOutcomes, shared).
   const outcomes = summarizeOutcomes(events)
-  const stats = (detail?.participants.map(toStat) ?? []).map((s) => ({
-    ...s,
-    outcome: outcomes[s.id] ?? null,
+  const stats = shownParticipants.map((row) => ({
+    ...toStat(row),
+    outcome: outcomes[row.id] ?? null,
   }))
   const maxActions = Math.max(
     1,
     ...stats.map((s) => s.byVolume.light + s.byVolume.standard + s.byVolume.heavy + s.pass),
   )
-  const participantCount = detail?.participants.length ?? 0
+  const participantCount = shownParticipants.length
 
   return (
     <div className="min-h-screen bg-ink text-paper p-6">
@@ -208,7 +240,10 @@ export function HistoryDetail({ sessionId, onBack, onResume }) {
               session has no name to put in the h1 at all, so the h1
               itself becomes the date/time line instead of falling back
               to one plain icon + a combined string. */}
-          <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-display text-2xl font-semibold tracking-tight">
+          <h1
+            onClick={handleTitleTap}
+            className="flex select-none flex-wrap items-center gap-x-2 gap-y-1 font-display text-2xl font-semibold tracking-tight"
+          >
             {loading || !detail?.session ? (
               <span>Session</span>
             ) : detail.session.name ? (
@@ -271,7 +306,7 @@ export function HistoryDetail({ sessionId, onBack, onResume }) {
               </li>
             ))}
           </ul>
-        ) : !detail?.participants.length ? (
+        ) : !shownParticipants.length ? (
           <div className="rounded-xl border border-dashed border-smoke-light px-4 py-8 text-center text-sm text-paper-dim">
             <HistoryIcon className="mx-auto mb-2 h-5 w-5 opacity-40" />
             No participants recorded for this session.
@@ -370,7 +405,7 @@ export function HistoryDetail({ sessionId, onBack, onResume }) {
             <section className="rounded-2xl bg-smoke/60 p-4 ring-1 ring-smoke-light">
               <h2 className="font-display text-xs font-semibold text-paper-dim">Activity log</h2>
               <ActivityFeed
-                events={events}
+                events={shownEvents}
                 emptyMessage="No pours or passes were logged for this session."
                 maxHeightClassName="max-h-80"
               />

@@ -1702,3 +1702,23 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
     tested by the user in their own browser and committed together on
     `app/session-screen-layout` on 2026-12-01 (they overlap in the same
     files: App.jsx, ParticipantList.jsx, the People/Drinks screens).
+- [x] app/hide-person: People no longer deletes anyone, it hides them,
+      and every part of it is secret. Tap the "People" title 5 times
+      quickly to unlock: a Hide button on each row ("Hide X?" sheet),
+      Select (hide several), and a "Hidden (N)" section with Unhide and
+      their full profile (which shows a Hidden tag + Unhide). 5 more taps
+      or leaving the screen locks it again. A hidden person disappears
+      from name suggestions and from History: each past session leaves
+      their row and Activity log lines out (a stand-in pour for them reads
+      "for someone"), and 5 taps on the session title shows them until
+      the session is left. Drink totals (bottle poured / left) still count
+      their pours. A drink's profile leaves them out of Who loves it, Top
+      fan and the drinker count. Typing a hidden person's name in Who's
+      joining unhides them. New column people.hidden_at (local migration +
+      sync; needs the Supabase column, see the SQL in DECISIONS.md) — see DECISIONS.md.
+      Notes: the user's ask was "delete a name without deleting the
+      evidence". Iterations with the user: visible Hide + Hidden section
+      -> both secret (long-press to hide, 5 taps to see hidden) -> long-
+      press dropped (an accidental one would give the secret away) -> in
+      History, "Hidden" label first, then hidden from view entirely.
+      Tested by the user in their own browser (npm run dev).

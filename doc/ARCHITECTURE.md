@@ -99,9 +99,16 @@ people (
   id uuid primary key,
   name text,
   created_at timestamptz,
-  last_used_at timestamptz   -- bumped on every reuse; drives
+  last_used_at timestamptz,  -- bumped on every reuse; drives
                               -- most-recently-used ordering in the
                               -- autocomplete list
+  hidden_at timestamptz       -- app/hide-person: when the person was hidden
+                              -- from People and name suggestions; null =
+                              -- visible. Nothing is deleted: History leaves
+                              -- them out of past sessions' lists and logs
+                              -- (5 taps on the title shows them), drink
+                              -- totals still count their pours. Typing their
+                              -- name at session start unhides them.
 )
 
 -- One row per pour/pass/pause/resume event

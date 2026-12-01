@@ -418,10 +418,14 @@ export async function getSessionEvents(sessionId) {
   const db = getDatabase()
   const result = await db.query(
     `SELECT e.id, e.type, e.volume, e.note, e.drink_id, e.outcome, e.left_ml, e.timestamp, e.participant_id, p.name as participant_name, d.name as drink_name,
-       e.pour_kind, e.for_participant_id, f.name as for_participant_name
+       e.pour_kind, e.for_participant_id, f.name as for_participant_name,
+       pp.hidden_at IS NOT NULL as participant_hidden,
+       fp.hidden_at IS NOT NULL as for_participant_hidden
      FROM events e
      JOIN participants p ON p.id = e.participant_id
      LEFT JOIN participants f ON f.id = e.for_participant_id
+     LEFT JOIN people pp ON pp.id = p.person_id
+     LEFT JOIN people fp ON fp.id = f.person_id
      LEFT JOIN drinks d ON d.id = e.drink_id
      WHERE e.session_id = ?
      ORDER BY e.timestamp DESC`,
@@ -512,12 +516,14 @@ export async function getSessionDetail(sessionId) {
   const participantsResult = await db.query(
     `SELECT
        p.id, p.name,
+       MAX(pe.hidden_at) IS NOT NULL as hidden,
        SUM(CASE WHEN e.type = 'POUR' THEN 1 ELSE 0 END) as pour_count,
        SUM(CASE WHEN e.type = 'PASS' THEN 1 ELSE 0 END) as pass_count,
        SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'light' THEN 1 ELSE 0 END) as light_count,
        SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'standard' THEN 1 ELSE 0 END) as standard_count,
        SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'heavy' THEN 1 ELSE 0 END) as heavy_count
      FROM participants p
+     LEFT JOIN people pe ON pe.id = p.person_id
      LEFT JOIN events e ON e.participant_id = p.id
      WHERE p.session_id = ?
      GROUP BY p.id

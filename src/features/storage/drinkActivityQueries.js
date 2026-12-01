@@ -64,6 +64,7 @@ export async function getDrinkActivity(name, volumeMl) {
        pa.person_id,
        MAX(pe.name) AS person_name,
        MAX(pa.name) AS participant_name,
+       MAX(pe.hidden_at) AS hidden_at,
        COUNT(*) AS pours,
        SUM(CASE WHEN e.volume = 'light' THEN 1 ELSE 0 END) AS light,
        SUM(CASE WHEN e.volume = 'standard' THEN 1 ELSE 0 END) AS standard,
@@ -129,6 +130,7 @@ export async function getDrinkActivity(name, volumeMl) {
         key: r.who,
         personId: r.person_id ?? null,
         name: r.person_name || r.participant_name,
+        hidden: !!r.hidden_at,
         pours: r.pours ?? 0,
         tapon: r.tapon ?? 0,
         sessions: r.sessions ?? 0,
@@ -136,6 +138,10 @@ export async function getDrinkActivity(name, volumeMl) {
         ml: mlForPortions(portions),
       }
     })
+    // app/hide-person: hidden people are left out of Who loves it, Top fan
+    // and the drinker count; their pours still count in the drink's own
+    // totals (sessions, drinks, volume), which come from the queries above.
+    .filter((d) => !d.hidden)
     .sort((a, b) => b.ml - a.ml || b.pours - a.pours)
   totals.drinkers = drinkers.length
 

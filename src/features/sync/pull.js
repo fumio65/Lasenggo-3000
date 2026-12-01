@@ -160,7 +160,7 @@ async function pullSavedDrinks(db, deviceId) {
 async function pullPeople(db, deviceId) {
   const { data: remotePeople, error } = await supabase
     .from('people')
-    .select('id, name, created_at, last_used_at')
+    .select('id, name, created_at, last_used_at, hidden_at')
     .eq('device_id', deviceId)
   if (error) throw error
   if (!remotePeople || remotePeople.length === 0) return 0
@@ -180,8 +180,8 @@ async function pullPeople(db, deviceId) {
   await db.executeSet(
     missing.map((p) => ({
       statement:
-        'INSERT OR IGNORE INTO people (id, device_id, name, created_at, last_used_at, synced) VALUES (?, ?, ?, ?, ?, 1)',
-      values: [p.id, deviceId, p.name, p.created_at, p.last_used_at],
+        'INSERT OR IGNORE INTO people (id, device_id, name, created_at, last_used_at, hidden_at, synced) VALUES (?, ?, ?, ?, ?, ?, 1)',
+      values: [p.id, deviceId, p.name, p.created_at, p.last_used_at, p.hidden_at],
     })),
     false,
   )

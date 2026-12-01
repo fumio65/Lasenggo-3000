@@ -2720,3 +2720,24 @@ is the one action that can't be scoped or undone. Theme reset is
 included because the user asked for "all"; settings like it live in
 localStorage, outside the database.
 
+## Hide a person instead of deleting them (secret, evidence kept)
+
+**Decision**: the People screen hides people instead of deleting them.
+Nothing about it shows unless unlocked: 5 quick taps on the "People"
+title reveal a Hide button per row, Select (hide several) and the
+Hidden list with Unhide; it locks again on leaving the screen. A hidden
+person is left out of name suggestions, out of every past session's
+participant list and Activity log in History (5 taps on the session
+title shows them), and out of a drink's Who loves it / Top fan. Their
+pours still count in the drink's own totals and bottle amounts, so no
+number changes. Typing their name at session start unhides them.
+Stored as people.hidden_at (synced).
+
+**Why**: user request: remove a name without "deleting the evidence".
+Delete destroyed the profile; hide keeps every record. Secret because
+the user found a visible Hide "too obvious"; a long-press was tried and
+dropped since an accidental one would reveal it, so the single 5-tap
+unlock guards everything. Hidden rather than labeled "Hidden" in History
+at the user's request; drink totals keep counting them so bottle math
+stays right. Trade-off: shares in Who loves it can add up to less than
+100% while someone is hidden.

@@ -163,6 +163,7 @@ export async function initDatabase() {
   await migrateAddEventOutcome()
   await migrateAddSessionMode()
   await migrateAddEventStandIn()
+  await migrateAddPersonHiddenAt()
   return db
 }
 
@@ -318,6 +319,15 @@ async function migrateAddEventStandIn() {
   if (!(await columnExists('events', 'for_participant_id'))) {
     await db.execute('ALTER TABLE events ADD COLUMN for_participant_id TEXT')
   }
+}
+
+/** app/hide-person: adds `people.hidden_at` (ISO time the person was hidden
+ * from People and name suggestions; NULL = visible). Hiding never deletes
+ * anything: their sessions, drinks and profile all stay. Same idempotent
+ * pattern as the other migrations. */
+async function migrateAddPersonHiddenAt() {
+  if (await columnExists('people', 'hidden_at')) return
+  await db.execute('ALTER TABLE people ADD COLUMN hidden_at TEXT')
 }
 
 /** Returns the open connection. Throws if `initDatabase()` hasn't run yet. */
