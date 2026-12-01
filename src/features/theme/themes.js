@@ -48,10 +48,12 @@ const BASE_LC = {
     paper: [0.965, 0.004],
     'paper-dim': [0.745, 0.012],
   },
+  // app/dark-theme-polish: cards and borders lifted so they don't vanish
+  // into the true-black page (cards were ~1.1:1 against it).
   oled: {
     ink: [0, 0],
-    smoke: [0.17, 0.006],
-    'smoke-light': [0.245, 0.008],
+    smoke: [0.2, 0.007],
+    'smoke-light': [0.285, 0.009],
     paper: [0.965, 0.003],
     'paper-dim': [0.72, 0.01],
   },
@@ -82,10 +84,15 @@ function accentSet(hue, light) {
       'maroon-dim': oklch(0.5, 0.18, WARNING_HUE),
     }
   }
+  // app/dark-theme-polish: Dark/OLED used a pale pastel accent (L 0.74)
+  // with near-black text on it, so the main buttons looked washed out and
+  // nothing like White's cobalt. Now a deeper, saturated accent that takes
+  // white text (~4:1) and still reads as text on the dark page (~4.6:1),
+  // with the pour scale spread around it (pale -> accent -> deep).
   return {
-    ember: oklch(0.74, 0.155, hue),
-    'pour-light': oklch(0.88, 0.09, hue + 8),
-    'pour-heavy': oklch(0.56, 0.16, hue - 12),
+    ember: oklch(0.6, 0.19, hue),
+    'pour-light': oklch(0.84, 0.1, hue + 8),
+    'pour-heavy': oklch(0.55, 0.18, hue - 14),
     bamboo: oklch(0.66, 0.15, SUCCESS_HUE),
     'bamboo-dim': oklch(0.8, 0.12, SUCCESS_HUE),
     maroon: oklch(0.54, 0.19, WARNING_HUE),
@@ -211,10 +218,15 @@ export function isDarkColor(hex) {
   return luminance(hex) < 0.18
 }
 
-/** Near-black or white, whichever reads better on `bg`. */
+/**
+ * White on `bg` when it reads well enough for the short semibold labels
+ * these fills carry (>= 3.5:1), else near-black. app/dark-theme-polish:
+ * prefers white over "whichever is higher" so a saturated mid-tone accent
+ * keeps white labels like a native button, instead of flipping to dark
+ * text; a pale accent (e.g. a light custom HEX) still gets dark text.
+ */
 export function autoTextOn(bg) {
-  const dark = '#111114'
-  return contrastRatio(bg, dark) >= contrastRatio(bg, '#ffffff') ? dark : '#ffffff'
+  return contrastRatio(bg, '#ffffff') >= 3.5 ? '#ffffff' : '#111114'
 }
 
 // ------------------------------------------------------------------ resolve

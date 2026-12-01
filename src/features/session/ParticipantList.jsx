@@ -836,11 +836,14 @@ export function ParticipantList({
               here at Start Session, then the running session can log a
               change (same drink restocked, or a different one) from the
               "Now serving" row on ActiveSessionScreen. */}
-          <div className="space-y-1">
-            <label htmlFor="drink-name" className="text-xs text-paper-dim">
-              Drink
-            </label>
-            <div className="flex flex-wrap gap-2">
+          <div className="space-y-2">
+            {/* app/volume-input-polish: the name gets the full row so a long
+                drink name stays readable; Bottle size sits on its own row
+                underneath, each with its own label. */}
+            <div className="space-y-1">
+              <label htmlFor="drink-name" className="text-xs text-paper-dim">
+                Drink
+              </label>
               {/* app/saved-drinks: tap a saved drink to fill name + size. */}
               <DrinkNameInput
                 id="drink-name"
@@ -853,17 +856,21 @@ export function ParticipantList({
                   setDrinkVolumeUnit(v.unit)
                 }}
                 placeholder="e.g. Red Horse"
-                wrapperClassName="min-w-[140px] flex-1"
                 className="rounded-xl bg-ink px-4 py-2 text-paper placeholder-paper-dim/60 outline-none ring-1 ring-smoke-light focus:ring-2 focus:ring-ember"
               />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="drink-volume-amount" className="text-xs text-paper-dim">
+                Bottle size
+              </label>
               <VolumeInput
                 idPrefix="drink-volume"
-                label="Drink volume"
+                label="Bottle size"
                 amount={drinkVolumeInput}
                 unit={drinkVolumeUnit}
                 onAmountChange={setDrinkVolumeInput}
                 onUnitChange={setDrinkVolumeUnit}
-                className="shrink-0"
+                widthClass="w-44"
               />
             </div>
             {drinkVolumeMissing && (

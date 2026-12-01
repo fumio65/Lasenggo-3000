@@ -7,6 +7,11 @@ import { VOLUME_UNITS } from '../../features/pour/volumeUnits'
  * controlled — the parent owns `amount`/`unit` and converts to mL (via
  * `parseVolumeToMl`) only at submit time, same pattern the rest of this
  * app's optional-field inputs already follow.
+ *
+ * app/volume-input-polish: one field, not two boxes side by side. The
+ * number and the mL/L toggle share a single ring (focus-within lights
+ * the whole thing), and the toggle is an inset pill with real tap
+ * targets instead of thin slivers stretched to the input's height.
  */
 export function VolumeInput({
   amount,
@@ -16,9 +21,12 @@ export function VolumeInput({
   idPrefix,
   label = 'Volume',
   className = '',
+  widthClass = 'w-40',
 }) {
   return (
-    <div className={`flex gap-1 ${className}`}>
+    <div
+      className={`flex ${widthClass} items-center rounded-xl bg-ink ring-1 ring-smoke-light transition focus-within:ring-2 focus-within:ring-ember ${className}`}
+    >
       <input
         id={idPrefix ? `${idPrefix}-amount` : undefined}
         type="number"
@@ -27,14 +35,14 @@ export function VolumeInput({
         inputMode="decimal"
         value={amount}
         onChange={(e) => onAmountChange(e.target.value)}
-        placeholder={unit === 'l' ? 'e.g. 1' : 'e.g. 750'}
+        placeholder={unit === 'l' ? '1' : '750'}
         aria-label={label}
-        className="w-20 rounded-xl bg-ink px-3 py-2 text-paper placeholder-paper-dim/60 outline-none ring-1 ring-smoke-light [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:ring-2 focus:ring-ember"
+        className="min-w-0 flex-1 bg-transparent py-2 pl-3 pr-1 text-paper placeholder-paper-dim/60 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       <div
         role="group"
         aria-label={`${label} unit`}
-        className="flex overflow-hidden rounded-xl ring-1 ring-smoke-light"
+        className="mr-1 flex shrink-0 rounded-lg bg-smoke p-0.5 ring-1 ring-smoke-light"
       >
         {VOLUME_UNITS.map((u) => (
           <button
@@ -42,10 +50,10 @@ export function VolumeInput({
             type="button"
             onClick={() => onUnitChange(u.id)}
             aria-pressed={unit === u.id}
-            className={`px-2.5 text-xs font-medium transition ${
+            className={`min-w-9 rounded-md px-2 py-1 text-xs font-semibold transition ${
               unit === u.id
-                ? 'bg-ember text-on-ember'
-                : 'bg-ink text-paper-dim hover:text-paper'
+                ? 'bg-ember text-on-ember shadow-sm'
+                : 'text-paper-dim hover:text-paper'
             }`}
           >
             {u.label}

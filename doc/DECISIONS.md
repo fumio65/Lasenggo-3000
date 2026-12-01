@@ -2771,3 +2771,53 @@ alter table public.events add constraint events_ml_check check (ml is null or ml
 alter table public.events add constraint events_volume_check
   check (volume is null or volume in ('light', 'standard', 'heavy', 'custom'));
 ```
+
+## Dark / OLED use a deep accent with white text, like White
+
+**Decision**: on Dark and OLED the accent is a saturated mid-tone
+(OKLCH L 0.60, C 0.19 at the preset's hue; Ocean = `#0c81e4`) with white
+text on it, instead of the earlier pale pastel (L 0.74) with near-black
+text. `autoTextOn` now picks white whenever white reaches 3.5:1 on the
+fill, else near-black (it used to pick whichever contrasted more). The
+pour scale is spread around the new accent (Light L 0.84, Heavy L 0.55),
+and OLED's cards / borders were lifted (L 0.20 / 0.285) so they show on
+true black. White is unchanged.
+
+**Why**: user feedback: the default theme looked good on White but not on
+Dark / OLED. The pastel accent with dark labels made Start session, Pour
+and the selected portion look washed out, almost disabled, and nothing
+like White's cobalt; OLED cards were ~1.1:1 against the black. One
+mid-tone accent can't hit 4.5:1 both as a white-text fill and as text on
+dark cards, so it sits at ~4:1 / ~4.6:1, the same tradeoff White already
+makes (and close to native dark-mode blues).
+
+## App icon v3: white tile, cobalt glass (matches White + Ocean)
+
+**Decision**: same art as icon v2 (shot glass, poured about two-thirds,
+in a ring of six dots, inside the adaptive-icon safe zone), recolored:
+white background (`ic_launcher_background` = `#FFFFFF`) with the White
+theme's cobalt accent (`#0977d3`) for the glass, ring and dots. The
+native splash (all 11 `splash.png` and `capacitor.config.ts`
+`backgroundColor`) is the cobalt mark on `#f4f6f8`, the White
+appearance's page color; `public/favicon.svg` matches the icon.
+
+**Why**: the icon was still the original Night Market orange on brown,
+which stopped matching the app once White + Ocean became the default.
+Compared in an artifact under circle / rounded-square masks on light and
+dark wallpapers: A cobalt tile with white art (recommended), B white tile
+with cobalt art, C dark tile with cobalt art. The user picked B, knowing
+its tile edge fades on light wallpapers, as the closest match to the
+White screens. The splash moved to the White page color so the default
+theme has no brown flash before the web splash; Dark / OLED users now see
+a light native splash for a moment instead (making it follow the theme
+would need Android day/night resources).
+
+Assets rendered with sharp (installed outside the repo, not a project
+dependency) from one SVG: `mipmap-*/ic_launcher_foreground.png` (108dp
+canvas, transparent), `ic_launcher.png` / `ic_launcher_round.png` (72dp
+visible region on a rounded square / circle), splash art at 42% of the
+short edge. No monochrome layer, so Android 13 themed icons keep the
+white-and-blue icon. `npx cap sync android` currently fails here
+("Could not find installation of TypeScript", needed to read
+`capacitor.config.ts`); the res/ icons don't need the sync, the splash
+color does.

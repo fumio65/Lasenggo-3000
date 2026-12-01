@@ -310,3 +310,20 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   the MCP server is signed in; inspect the tables/constraints first, apply
   with `apply_migration`, then verify the columns through the REST API with
   the publishable key. Still strictly this one project.
+- 2026-12-01 — UI fix, same batched branch: `app/volume-input-polish`
+  (VolumeInput is a single field with an inset mL | L pill; Session
+  settings stacks Drink name full width over Bottle size). Any new
+  drink-size field should use VolumeInput (size it with `widthClass`).
+  Updated `doc/TASKS.md`; no schema change.
+- 2026-12-01 — Behavior change to `app/custom-theme`, same batched branch:
+  `app/dark-theme-polish` (Dark/OLED accent is a deep color with white
+  text like White, `autoTextOn` prefers white at >= 3.5:1, OLED cards
+  lifted). Tune dark palettes in `accentSet` / `BASE_LC` in
+  `themes.js`, and check contrast with `contrastRatio` before changing.
+  Updated `doc/TASKS.md` and `doc/DECISIONS.md`; no data-model change.
+- 2026-12-01 — Behavior change, same batched branch: `app/icon-v3`
+  (launcher icon, native splash, favicon recolored: white tile, cobalt
+  art; splash on `#f4f6f8`). To regenerate icons, render with sharp
+  installed outside the repo (not a project dependency). Environment
+  quirk: `npx cap sync android` fails without TypeScript installed
+  (`capacitor.config.ts`). Updated `doc/TASKS.md`, `doc/DECISIONS.md`.

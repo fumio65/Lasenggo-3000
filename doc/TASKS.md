@@ -1745,3 +1745,34 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       instead of a small "Change" link -> Custom removed as redundant and
       misleading (pours already logged as Custom still display). Tested by
       the user in their own browser (npm run dev).
+- [x] app/volume-input-polish: the drink size field (mL / L) is one
+      field now instead of a narrow number box next to a separate toggle:
+      the number and an inset mL | L pill share one ring (lights up on
+      focus), with bigger tap targets and a short placeholder (750 / 1).
+      Shared VolumeInput, so every drink-size field gets it (Session
+      settings, mid-session drink sheets, queued / now-serving edit,
+      Drink profile edit); new optional `widthClass` prop. Session
+      settings' Drink section: the name gets its own full-width row so a
+      long drink name stays readable, with a labelled "Bottle size" row
+      underneath (it used to wrap onto a stray line on phones, unlabelled).
+      Notes: first tried name + size on one row; the user pointed out a
+      long name got cut off, so they were stacked. Tested by the user in
+      their own browser (npm run dev).
+- [x] app/dark-theme-polish: Dark and OLED now match White's look. The
+      accent there is a deep, saturated color with white text (Ocean
+      `#0c81e4`) instead of a pale pastel with dark text, for every
+      preset; `autoTextOn` prefers white at >= 3.5:1; Light / Heavy pour
+      colors respaced around it (Heavy stays readable as chip text);
+      OLED cards and borders lifted so they show on black. White
+      unchanged. See `doc/DECISIONS.md`.
+      Notes: checked in Chrome (start screen, Who's joining, Session
+      settings, Menu, Theme) in all three appearances, then tested by the
+      user in their own browser (npm run dev).
+- [x] app/icon-v3: app icon, native splash and favicon recolored to match
+      White + Ocean: white tile, cobalt (`#0977d3`) glass and ring dots;
+      splash is the cobalt mark on `#f4f6f8`. Same art as icon v2. See
+      `doc/DECISIONS.md` ("App icon v3").
+      Notes: picked from three options in a side-by-side artifact (user
+      chose B, white tile). `npm run build` passes; `npx cap sync android`
+      needs TypeScript installed (`npm i -D typescript`) to carry the new
+      splash color into the Android project. Approved by the user.
