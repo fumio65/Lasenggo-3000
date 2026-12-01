@@ -2439,3 +2439,27 @@ specific colors. Not covered: the native Android splash
 (capacitor.config.ts `backgroundColor`) stays dark, since it shows before
 any web code can read the theme.
 
+## Drag-to-reorder: reorder on drop, not mid-drag
+
+**Decision**: on Who's joining, dragging a row no longer reorders the
+participant list while the finger moves. Every row is measured once at
+pickup; the dragged row follows the finger through a transform written
+directly to the DOM; the landing index comes from those pickup
+measurements (how many rows' middles are above the dragged row's
+middle); the rows in between slide aside by one row height to open a
+gap; and on release the row glides into the gap, then `onReorder` runs
+once and the layout effect clears every transform before the reordered
+list paints. The grip is a 44px-tall touch target, the page auto-scrolls
+while the finger is near the top/bottom edge, and a cancelled pointer
+(e.g. the OS taking the touch) puts the row back. Still hand-rolled with
+Pointer Events, no drag-and-drop library.
+
+**Why**: the user found dragging jerky. The first version called
+`onReorder` on every midpoint crossing: the row moved in the layout while
+its finger offset still counted from its original position, so it jumped
+a whole row each swap; swap checks read rows that were mid-FLIP
+animation, so it could flicker; every pointer move set React state on
+the whole screen; and the one-character `⠿` handle was hard to hit. A
+library (dnd-kit) was the alternative, but the fix is ~150 lines in one
+component and keeps the bundle and the arrow-button FLIP as they were.
+

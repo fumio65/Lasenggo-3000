@@ -199,3 +199,8 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   then the user made White + Ocean the default (Dark/OLED/System and
   Ember are options). No data-model change
   (localStorage only), so `doc/ARCHITECTURE.md` is untouched.
+- 2026-12-01 — Behavior change to an existing feature:
+  `app/smooth-drag-reorder` rebuilt Who's joining drag-to-reorder
+  (reorder on drop instead of mid-drag, bigger handle, auto-scroll; see
+  `doc/DECISIONS.md`). Added to `doc/TASKS.md` (unchecked until the user
+  tests it) and `doc/DECISIONS.md`; no data-model change.
