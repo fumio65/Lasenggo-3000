@@ -255,7 +255,7 @@ export function HistoryDetail({ sessionId, onBack, onResume }) {
           <button
             type="button"
             onClick={() => onResume(sessionId)}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-ember px-4 py-2.5 text-sm font-semibold text-ink transition active:scale-95"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-ember px-4 py-2.5 text-sm font-semibold text-on-ember transition active:scale-95"
           >
             <PlayIcon className="h-4 w-4" />
             Resume session
@@ -411,7 +411,7 @@ export function HistoryDetail({ sessionId, onBack, onResume }) {
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={deleting}
-                className="flex-1 rounded-xl bg-maroon px-3 py-2 text-sm font-semibold text-paper transition active:scale-95 disabled:opacity-40"
+                className="flex-1 rounded-xl bg-maroon px-3 py-2 text-sm font-semibold text-on-maroon transition active:scale-95 disabled:opacity-40"
               >
                 {deleting ? 'Deleting…' : 'Delete'}
               </button>

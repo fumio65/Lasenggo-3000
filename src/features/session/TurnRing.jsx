@@ -31,7 +31,7 @@ export function TurnRing({ participants, currentIndex, current, pausedIds }) {
             <span
               className={`block rounded-full transition-all duration-500 ease-out ${
                 isCurrent
-                  ? 'h-4 w-4 bg-ember shadow-[0_0_18px_5px_rgba(233,138,46,0.55)]'
+                  ? 'h-4 w-4 bg-ember shadow-[0_0_18px_5px_color-mix(in_srgb,var(--color-ember)_55%,transparent)]'
                   : isPaused
                     ? 'h-2 w-2 bg-smoke-light opacity-35'
                     : 'h-2 w-2 bg-smoke-light'

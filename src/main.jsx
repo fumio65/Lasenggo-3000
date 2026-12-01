@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { defineCustomElements as defineJeepSqlite } from 'jeep-sqlite/loader'
 import './index.css'
 import App from './App.jsx'
+import { initTheme } from './features/theme/themeStore'
 
 // Web-only SQLite backing store (IndexedDB-backed wasm sqlite). Native builds
 // (Android) use the platform's real SQLite instead and never touch this
@@ -24,6 +25,10 @@ const jeepSqliteEl = document.createElement('jeep-sqlite')
 jeepSqliteEl.wasmPath = '/assets'
 jeepSqliteEl.autoSave = true
 document.body.appendChild(jeepSqliteEl)
+
+// app/custom-theme: apply the saved theme before the first render so the
+// app never flashes the default colors first.
+initTheme()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

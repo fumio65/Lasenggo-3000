@@ -136,7 +136,7 @@ function SwipeableSessionRow({ s, isOpen, onOpenChange, onSelect, onRequestDelet
             onRequestDelete(s)
           }}
           aria-label={`Delete ${s.name || 'this session'}`}
-          className="flex w-full items-center justify-center rounded-xl bg-maroon text-paper transition active:brightness-90"
+          className="flex w-full items-center justify-center rounded-xl bg-maroon text-on-maroon transition active:brightness-90"
         >
           <TrashIcon className="h-5 w-5" />
         </button>
@@ -329,7 +329,7 @@ export function HistoryList({ onBack, onSelect }) {
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={deleting}
-                className="flex-1 rounded-xl bg-maroon px-3 py-2 text-sm font-semibold text-paper transition active:scale-95 disabled:opacity-40"
+                className="flex-1 rounded-xl bg-maroon px-3 py-2 text-sm font-semibold text-on-maroon transition active:scale-95 disabled:opacity-40"
               >
                 {deleting ? 'Deleting…' : 'Delete'}
               </button>

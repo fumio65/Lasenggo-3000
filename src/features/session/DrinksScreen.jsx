@@ -136,7 +136,7 @@ export function DrinksScreen({ onBack }) {
                         <button
                           type="submit"
                           disabled={!canSave}
-                          className="rounded-full bg-ember px-3 py-1.5 text-xs font-semibold text-ink transition active:scale-95 disabled:opacity-40"
+                          className="rounded-full bg-ember px-3 py-1.5 text-xs font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
                         >
                           Save
                         </button>
@@ -214,7 +214,7 @@ export function DrinksScreen({ onBack }) {
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={deleting}
-                className="flex-1 rounded-xl bg-maroon px-3 py-2 text-sm font-semibold text-paper transition active:scale-95 disabled:opacity-40"
+                className="flex-1 rounded-xl bg-maroon px-3 py-2 text-sm font-semibold text-on-maroon transition active:scale-95 disabled:opacity-40"
               >
                 {deleting ? 'Removing…' : 'Remove'}
               </button>

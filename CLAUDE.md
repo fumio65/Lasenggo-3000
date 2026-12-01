@@ -102,14 +102,23 @@ pours/passes, and will eventually trigger a real pour over BLE. See
 ## Design system — "Night Market Circuit" theme
 
 The app's visual identity (see `doc/DECISIONS.md`'s entry of the same
-name): warm near-black ink background, ember-orange as the *one* primary-
-action accent (currently: Pass button, Start session button — not
+name): since `app/custom-theme` the default is the White appearance
+(light-gray `ink` page, white `smoke` cards) with the Ocean accent; Dark
+and OLED are options. One primary-action accent (the `ember` token, blue
+by default, orange with the Ember preset) (currently: Pass button, Start session button — not
 scattered across every element), bamboo-green/maroon as earned status
 colors rather than default red/green, Space Grotesk for display text /
 Plus Jakarta Sans for body. Tailwind v4 `@theme` tokens live in
 `src/index.css` (`bg-ink`, `text-ember`, `font-display`, etc.) — use the
 existing named tokens rather than introducing new raw hex values or
-one-off colors. One deliberate animated moment per screen, not scattered
+one-off colors. Since `app/custom-theme`, those tokens are rewritten at
+runtime by the user's theme (White/Dark/OLED/System + any HEX), so a
+hardcoded color will ignore the theme. Treat the token names as roles:
+`ink` = background, `paper` = text, `ember` = the accent, and use
+`text-on-ember` (not `text-ink`) for labels on an accent fill, and
+`text-on-maroon` (not `text-paper`) on a red `bg-maroon` fill. Theme
+colors are generated in OKLCH in `src/features/theme/themes.js`; tune
+lightness/chroma there rather than hand-picking hex values. One deliberate animated moment per screen, not scattered
 hover effects (see the `TurnRing` turn-handoff animation and the
 `SessionLog` FLIP-animated reordering as the two existing examples).
 
@@ -178,3 +187,15 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   pulled the PRD's "flush cycle" out of the out-of-scope list in
   `doc/PRD.md`, and added `doc/TASKS.md` + `doc/DECISIONS.md` entries
   (including a firmware follow-up task). Dev builds run it simulated.
+- 2026-12-01 — New feature not previously on the board: `app/custom-theme`
+  (Theme screen: System/White/Dark/OLED appearance, accent presets,
+  Advanced color picker/HEX for every token; see `doc/DECISIONS.md`).
+  Added to `doc/TASKS.md` (unchecked until the user tests it) and
+  `doc/DECISIONS.md`; updated the Design system section above (new
+  `on-ember` / `on-maroon` tokens, tokens are now theme-driven). Same
+  day, the user rejected the first palette as dated (warm beige/brown
+  neutrals under every accent), so it was rebuilt: OKLCH-generated,
+  accent-tinted neutrals, emerald/red status colors, Rose preset added;
+  then the user made White + Ocean the default (Dark/OLED/System and
+  Ember are options). No data-model change
+  (localStorage only), so `doc/ARCHITECTURE.md` is untouched.

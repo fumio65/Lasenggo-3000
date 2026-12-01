@@ -6,6 +6,7 @@ import { HistoryScreen } from './features/history/HistoryScreen'
 import { PeopleScreen } from './features/session/PeopleScreen'
 import { DrinksScreen } from './features/session/DrinksScreen'
 import { StartScreen } from './features/session/StartScreen'
+import { ThemeScreen } from './features/theme/ThemeScreen'
 import { disconnectDevice } from './features/ble/connectDevice'
 import { CleanPumpDialog } from './features/pour/CleanPumpDialog'
 import { useParticipants } from './features/session/useParticipants'
@@ -26,7 +27,7 @@ function App() {
     reorderParticipants,
     loadParticipants,
   } = useParticipants()
-  const [screen, setScreen] = useState('participants') // 'participants' | 'session' | 'history' | 'people' | 'drinks'
+  const [screen, setScreen] = useState('participants') // 'participants' | 'session' | 'history' | 'people' | 'drinks' | 'theme'
   // app/session-mode: null until picked on StartScreen, which shows every
   // time the app opens. 'manual' today; 'hardware' once Bluetooth exists.
   const [mode, setMode] = useState(null)
@@ -310,6 +311,8 @@ function App() {
       {/* app/saved-drinks: the saved drinks list, reached from the same
           header as People. */}
       {mode != null && screen === 'drinks' && <DrinksScreen onBack={() => setScreen('participants')} />}
+      {/* app/custom-theme: same header as People / Drinks. */}
+      {mode != null && screen === 'theme' && <ThemeScreen onBack={() => setScreen('participants')} />}
       {mode != null && !sessionId && screen === 'participants' && (
         <ParticipantList
           participants={participants}
@@ -325,6 +328,7 @@ function App() {
           onViewHistory={() => setScreen('history')}
           onViewPeople={() => setScreen('people')}
           onViewDrinks={() => setScreen('drinks')}
+          onViewTheme={() => setScreen('theme')}
           mode={mode}
           onCleanPump={() => setCleanDialog('open')}
           canClean={canClean}

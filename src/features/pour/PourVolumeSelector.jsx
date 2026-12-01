@@ -19,7 +19,7 @@ export function PourVolumeSelector({ volumeId, onChange }) {
             aria-pressed={active}
             className={`flex-1 rounded-xl px-3 py-2 text-sm font-medium transition active:scale-95 ${
               active
-                ? 'bg-ember text-ink'
+                ? 'bg-ember text-on-ember'
                 : 'bg-smoke text-paper-dim hover:text-paper'
             }`}
           >
