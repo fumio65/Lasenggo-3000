@@ -5,34 +5,43 @@
  * rationale (warm night-market glow, not generic tech dark-mode; the
  * circular turn ring is the one deliberate signature motion).
  */
+/* app/custom-theme: these are only the fallback values (White + Ocean);
+   themeStore.js overwrites every --color-* token at startup from the
+   person's saved theme (src/features/theme/themes.js generates them). */
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 
-  --color-ink: #191310;
-  --color-smoke: #2b2420;
-  --color-smoke-light: #3a322c;
-  --color-ember: #e98a2e;
-  --color-ember-dim: #b5691f;
+  --color-ink: #f4f6f8;
+  --color-smoke: #ffffff;
+  --color-smoke-light: #e3e7eb;
+  --color-ember: #0977d3;
+  --color-ember-dim: #075da5;
+  /* app/custom-theme: label color on accent-filled buttons (was text-ink,
+     which turns light on the White appearance). themeStore picks near-black
+     or white automatically to read on whatever the accent is. */
+  --color-on-ember: #ffffff;
+  /* Same idea for labels on warning-red fills (destructive buttons). */
+  --color-on-maroon: #ffffff;
   /* SessionLog's per-participant pour breakdown (Light/Standard/Heavy): a
      3-step scale that needs to actually read as 3 distinct colors at a
      glance, not 3 opacities of the same orange. Light is a pale gold (high
      lightness, not just a faded ember), Standard reuses the app's ember
      accent, Heavy shifts toward a deeper red-orange — distinguishable from
      both ember and the maroon warning color used elsewhere. */
-  --color-pour-light: #f2c879;
-  --color-pour-heavy: #c2410c;
-  --color-paper: #f3e9d8;
-  --color-paper-dim: #c9bda8;
-  --color-bamboo: #4c6b52;
-  --color-bamboo-dim: #80997f;
-  --color-maroon: #8c2f39;
-  --color-maroon-dim: #c75a65;
+  --color-pour-light: #98bffe;
+  --color-pour-heavy: #005884;
+  --color-paper: #12161b;
+  --color-paper-dim: #5e646b;
+  --color-bamboo: #0fa05c;
+  --color-bamboo-dim: #006a3a;
+  --color-maroon: #d02a3a;
+  --color-maroon-dim: #b32130;
 }
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   body {

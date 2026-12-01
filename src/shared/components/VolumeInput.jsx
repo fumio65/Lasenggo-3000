@@ -44,7 +44,7 @@ export function VolumeInput({
             aria-pressed={unit === u.id}
             className={`px-2.5 text-xs font-medium transition ${
               unit === u.id
-                ? 'bg-ember text-ink'
+                ? 'bg-ember text-on-ember'
                 : 'bg-ink text-paper-dim hover:text-paper'
             }`}
           >

@@ -133,7 +133,7 @@ export function ParticipantManagerSheet({
                     onClick={() => (isPaused ? onResume(p.id) : setPausingId(p.id))}
                     className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition active:scale-95 ${
                       isPaused
-                        ? 'bg-ember text-ink'
+                        ? 'bg-ember text-on-ember'
                         : 'bg-smoke text-paper-dim ring-1 ring-smoke-light hover:text-paper'
                     }`}
                   >
@@ -185,7 +185,7 @@ export function ParticipantManagerSheet({
           <button
             type="submit"
             disabled={!newName.trim()}
-            className="shrink-0 rounded-lg bg-ember px-3 py-2 text-sm font-semibold text-ink transition active:scale-95 disabled:opacity-40"
+            className="shrink-0 rounded-lg bg-ember px-3 py-2 text-sm font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
           >
             Add
           </button>
@@ -210,7 +210,7 @@ export function ParticipantManagerSheet({
         ) : (
           <div className="-mt-1 space-y-2 rounded-xl bg-ember/10 p-3 ring-1 ring-ember/60">
             <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ember text-ink">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ember text-on-ember">
                 <GlassIcon />
               </span>
               <div className="min-w-0">
@@ -238,7 +238,7 @@ export function ParticipantManagerSheet({
                     type="button"
                     disabled={!canWelcome}
                     onClick={() => onWelcome?.(a)}
-                    className="shrink-0 rounded-full bg-ember px-3 py-1 text-xs font-semibold text-ink transition active:scale-95 disabled:opacity-40"
+                    className="shrink-0 rounded-full bg-ember px-3 py-1 text-xs font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
                   >
                     Pour
                   </button>

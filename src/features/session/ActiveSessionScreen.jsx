@@ -841,7 +841,7 @@ export function ActiveSessionScreen({
           <button
             type="submit"
             disabled={!editName.trim() || editVolumeMissing}
-            className="rounded-full bg-ember px-3 py-1.5 text-xs font-semibold text-ink transition active:scale-95 disabled:opacity-40"
+            className="rounded-full bg-ember px-3 py-1.5 text-xs font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
           >
             Save
           </button>
@@ -888,7 +888,7 @@ export function ActiveSessionScreen({
             <button
               type="button"
               onClick={() => handleCancelQueuedDrink(drink.id)}
-              className="rounded-full bg-maroon px-2.5 py-1 text-xs font-semibold text-paper transition active:scale-95"
+              className="rounded-full bg-maroon px-2.5 py-1 text-xs font-semibold text-on-maroon transition active:scale-95"
             >
               Yes
             </button>
@@ -909,8 +909,8 @@ export function ActiveSessionScreen({
               title="Switch now"
               className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold transition active:scale-95 ${
                 urgent
-                  ? 'bg-maroon text-paper'
-                  : 'bg-smoke-light text-paper hover:bg-ember hover:text-ink'
+                  ? 'bg-maroon text-on-maroon'
+                  : 'bg-smoke-light text-paper hover:bg-ember hover:text-on-ember'
               }`}
             >
               <SwitchIcon className="h-3.5 w-3.5" />
@@ -994,7 +994,7 @@ export function ActiveSessionScreen({
                       type="button"
                       onClick={onExit}
                       tabIndex={exitStage === 'final' ? 0 : -1}
-                      className="rounded-full bg-maroon px-2.5 py-1 text-xs font-semibold text-paper transition active:scale-95"
+                      className="rounded-full bg-maroon px-2.5 py-1 text-xs font-semibold text-on-maroon transition active:scale-95"
                     >
                       Yes, end session
                     </button>
@@ -1016,7 +1016,7 @@ export function ActiveSessionScreen({
                       onClick={() => setExitStage('idle')}
                       tabIndex={exitStage === 'confirm' ? 0 : -1}
                       autoFocus={exitStage === 'confirm'}
-                      className="rounded-full bg-ember px-2.5 py-1 text-xs font-semibold text-ink transition active:scale-95"
+                      className="rounded-full bg-ember px-2.5 py-1 text-xs font-semibold text-on-ember transition active:scale-95"
                     >
                       Keep going
                     </button>
@@ -1130,7 +1130,7 @@ export function ActiveSessionScreen({
                     <button
                       type="submit"
                       disabled={!editName.trim() || editVolumeMissing}
-                      className="rounded-full bg-ember px-3 py-1.5 text-xs font-semibold text-ink transition active:scale-95 disabled:opacity-40"
+                      className="rounded-full bg-ember px-3 py-1.5 text-xs font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
                     >
                       Save
                     </button>
@@ -1170,7 +1170,7 @@ export function ActiveSessionScreen({
                       type="button"
                       onClick={() => (switching ? setSwitching(false) : openSwitchDifferentDrink())}
                       aria-label="Switch drink now or queue a different drink for later"
-                      className="rounded-full bg-smoke-light px-2.5 py-1 text-xs font-medium text-paper transition hover:bg-ember hover:text-ink active:scale-95"
+                      className="rounded-full bg-smoke-light px-2.5 py-1 text-xs font-medium text-paper transition hover:bg-ember hover:text-on-ember active:scale-95"
                     >
                       Switch / Queue
                     </button>
@@ -1311,7 +1311,7 @@ export function ActiveSessionScreen({
               <button
                 type="submit"
                 disabled={!startDrinkName.trim() || startDrinkVolumeMissing}
-                className="w-full rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink transition active:scale-95 disabled:opacity-30"
+                className="w-full rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-on-ember transition active:scale-95 disabled:opacity-30"
               >
                 Start tracking
               </button>
@@ -1396,7 +1396,7 @@ export function ActiveSessionScreen({
                       <button
                         type="submit"
                         disabled={!switchName.trim() || switchVolumeMissing}
-                        className="min-w-[80px] flex-1 rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink transition active:scale-95 disabled:opacity-30"
+                        className="min-w-[80px] flex-1 rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-on-ember transition active:scale-95 disabled:opacity-30"
                       >
                         Log
                       </button>
@@ -1526,7 +1526,7 @@ export function ActiveSessionScreen({
               onClick={() => setTimerPickerOpen((v) => !v)}
               className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition active:scale-95 ${
                 timerExpired
-                  ? 'bg-maroon text-paper ring-maroon/40'
+                  ? 'bg-maroon text-on-maroon ring-maroon/40'
                   : timerSeconds != null
                     ? 'bg-smoke-light text-paper ring-smoke-light'
                     : 'bg-smoke text-paper-dim ring-smoke-light hover:text-paper'
@@ -1554,7 +1554,7 @@ export function ActiveSessionScreen({
                     }}
                     className={`rounded-full px-2.5 py-1 text-xs font-medium transition active:scale-95 ${
                       timerSeconds === s
-                        ? 'bg-ember text-ink'
+                        ? 'bg-ember text-on-ember'
                         : 'text-paper-dim hover:bg-smoke-light hover:text-paper'
                     }`}
                   >
@@ -1623,7 +1623,7 @@ export function ActiveSessionScreen({
                   type="button"
                   onClick={() => handleOutcome('finished')}
                   disabled={!pendingPour.eventId}
-                  className="col-span-2 rounded-xl bg-ember px-6 py-4 text-lg font-display font-semibold text-ink transition active:scale-95 disabled:opacity-40"
+                  className="col-span-2 rounded-xl bg-ember px-6 py-4 text-lg font-display font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
                 >
                   Finished
                 </button>
@@ -1644,7 +1644,7 @@ export function ActiveSessionScreen({
                 type="button"
                 onClick={onPass}
                 disabled={isPouring}
-                className="rounded-xl bg-ember px-6 py-5 text-lg font-display font-semibold text-ink transition active:scale-95 disabled:opacity-40"
+                className="rounded-xl bg-ember px-6 py-5 text-lg font-display font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
               >
                 Pass
               </button>
@@ -1803,7 +1803,7 @@ export function ActiveSessionScreen({
               <button
                 type="button"
                 onClick={() => handleOutcome('tapon')}
-                className="flex-1 rounded-xl bg-maroon px-3 py-2 text-sm font-semibold text-paper transition active:scale-95"
+                className="flex-1 rounded-xl bg-maroon px-3 py-2 text-sm font-semibold text-on-maroon transition active:scale-95"
               >
                 Tapon
               </button>

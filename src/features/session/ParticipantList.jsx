@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HistoryIcon } from '../../shared/components/HistoryIcon'
 import { PeopleIcon } from '../../shared/components/PeopleIcon'
 import { GlassIcon } from '../../shared/components/GlassIcon'
+import { PaletteIcon } from '../../shared/components/PaletteIcon'
 import { DropletIcon } from '../../shared/components/DropletIcon'
 import { getPeople } from '../storage/peopleQueries'
 import { VolumeInput } from '../../shared/components/VolumeInput'
@@ -171,6 +172,7 @@ export function ParticipantList({
   onViewHistory,
   onViewPeople,
   onViewDrinks,
+  onViewTheme,
   mode,
   onChangeMode,
   onCleanPump,
@@ -468,6 +470,15 @@ export function ParticipantList({
               <GlassIcon />
               Drinks
             </button>
+            {/* app/custom-theme: appearance, accent presets, custom colors. */}
+            <button
+              type="button"
+              onClick={onViewTheme}
+              className="flex items-center gap-1.5 rounded-lg bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
+            >
+              <PaletteIcon />
+              Theme
+            </button>
             {/* app/clean-pump: rinse the pump + hose with water. Only before
                 a session, never mid-round. Disabled without the device
                 (canClean is also true in dev builds, simulated). */}
@@ -715,7 +726,7 @@ export function ParticipantList({
           type="button"
           onClick={handleStart}
           disabled={participants.length < 2 || startingSession || drinkVolumeMissing}
-          className="w-full rounded-xl bg-ember px-4 py-3 font-display text-lg font-semibold text-ink transition active:scale-[0.98] disabled:opacity-30"
+          className="w-full rounded-xl bg-ember px-4 py-3 font-display text-lg font-semibold text-on-ember transition active:scale-[0.98] disabled:opacity-30"
         >
           {startingSession ? 'Starting…' : 'Start session'}
         </button>

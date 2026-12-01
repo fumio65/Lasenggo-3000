@@ -1511,3 +1511,21 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       simulated until app/ble-commands exists — see DECISIONS.md.
 - [ ] fw follow-up for app/clean-pump: handle CLEAN:<seconds> (pump on for
       that long, STOP ends it early) and send CLEANING / CLEANED.
+- [x] app/custom-theme: "Theme" button on Who's joining (next to People /
+      Drinks) opens a Theme screen: Appearance (System / White / Dark /
+      OLED), accent presets (Ocean default, Ember, Grape, Lagoon, Rose;
+      all generated in OKLCH with neutrals tinted by the accent), a live
+      sample card, and an Advanced editor with a color picker + HEX field
+      for every color (base colors per appearance, accent colors global),
+      contrast warnings, per-color reset and "Reset theme to default".
+      Default: White + Ocean. Saved per device in localStorage, applied
+      before first render. New `on-ember` / `on-maroon` tokens replace
+      `text-ink` / `text-paper` on accent and red buttons — see
+      DECISIONS.md.
+      Notes: the first palette (warm Night Market neutrals under every
+      accent) was rejected by the user as dated, so it was rebuilt with
+      OKLCH-generated, accent-tinted neutrals; the default was then set
+      to White + Ocean at the user's request. Verified by the user in
+      their own browser (npm run dev). Open follow-up: the native Android
+      splash is still the old dark image, so it clashes with the White
+      default on launch.

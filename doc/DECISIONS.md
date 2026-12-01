@@ -2382,3 +2382,60 @@ app sends a duration rather than separate on/off commands so the pump
 still stops on its own if Bluetooth drops mid-rinse. Simulated like Pour
 until the firmware defines its GATT UUIDs; `src/features/ble/cleanPump.js`
 is the only place that changes then.
+
+## Custom theme: appearance modes, accent presets, any color by HEX
+
+**Decision**: a Theme screen (button on Who's joining, next to People and
+Drinks) with three layers. **Appearance** sets the neutrals (background,
+cards, text): System (follows the phone's light/dark setting, showing
+White or Dark), White (pure white cards on a light gray page, the
+default), Dark (near-neutral charcoal) and OLED (true black, dark-gray
+cards). An **accent preset** (Ember, Ocean, Grape, Lagoon, Rose) is just a
+hue: it sets the accent and the Light/Heavy pour scale, and also tints
+the neutrals very slightly, so each theme is one coherent palette (cool
+gray for Ocean, warm charcoal for Ember). Success is emerald and warning
+is red in every preset. All of it is generated in OKLCH
+(src/features/theme/themes.js), where equal lightness/chroma numbers look
+equally bright, so the presets are balanced against each other and White
+gets its own darker accent lightness for contrast on white. Every
+default text/background pair passes WCAG AA (accent text on background
+at 3:1). **Advanced** lets any single color
+be set by color picker or HEX; base-color overrides are kept per
+appearance (a custom Dark background doesn't leak into White), accent
+overrides apply to every appearance and are cleared when a preset is
+tapped. Rows warn "Hard to read" below WCAG AA contrast. Stored in
+localStorage (`lasenggo.theme`), not SQLite: a per-device display
+preference with nothing to sync, and it must be readable synchronously
+so `initTheme()` in main.jsx can apply it before the first paint.
+
+Implementation: themeStore.js writes every `--color-*` token onto
+`<html>` as an inline style, overriding the `@theme` defaults in
+src/index.css. Tailwind v4 utilities (including `/15`-style opacity
+variants) read those variables, so no screen code had to change, except
+three spots: accent-filled buttons used `text-ink` for their label, which
+becomes light-on-light in White, so they now use a new `on-ember` token
+(auto near-black or white, whichever reads better on the accent, unless
+overridden); red destructive buttons used `text-paper`, which turns dark
+in White, so they use a matching `on-maroon` token; and TurnRing's glow was a hardcoded orange rgba, now a
+`color-mix()` of `--color-ember`.
+
+**Why**: user-requested (customize the app's colors with a color picker or
+HEX, with White / Dark / OLED / System modes). Choices made with the user:
+presets plus full-palette editing rather than accent only; its own screen
+reached from Who's joining. The first version kept the original warm
+Night Market neutrals under every theme (beige White, brown-black Dark,
+olive/maroon status colors, hand-picked accents); the user found it
+dated and clashing (a blue accent on a brown background), so it was
+rebuilt as above. The user then picked **White + Ocean** as the default, so a
+fresh install (and "Reset theme to default") is now a light app: white
+cards on a cool light-gray page with a blue accent, instead of the
+original warm orange-on-dark. Default is White, not System, on purpose
+(the user's choice), so the app starts light even on a phone set to dark
+mode; System is one tap away. Ember stays available as a preset for the Night Market look. This loosens the "Night Market Circuit" entry's
+single fixed palette, but keeps its structure: there's still exactly one
+accent token, used in the same places, whatever its color. The token
+names (`ember`, `ink`, `paper`) stay as they are and now mean roles, not
+specific colors. Not covered: the native Android splash
+(capacitor.config.ts `backgroundColor`) stays dark, since it shows before
+any web code can read the theme.
+
