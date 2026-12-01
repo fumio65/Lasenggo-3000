@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BackIcon } from '../../shared/components/BackIcon'
 import { PeopleIcon } from '../../shared/components/PeopleIcon'
-import { deletePerson, getPeople, renamePerson } from '../storage/peopleQueries'
+import { deletePeople, getPeople, renamePerson } from '../storage/peopleQueries'
+import { PersonDetail } from './PersonDetail'
 
 /**
  * Roster management screen (app/people-roster) — everyone who's ever been
@@ -16,20 +17,53 @@ import { deletePerson, getPeople, renamePerson } from '../storage/peopleQueries'
  * suggestions, future sessions) — it never rewrites a past session's own
  * participant name copy, same separation HistoryDetail already relies on
  * for a participant renamed mid-session.
+ *
+ * app/person-profile: tapping a person opens their profile (PersonDetail:
+ * stats, chart, drinks, sessions), and renaming lives there now. Which
+ * person is open is owned by App (`openPersonId`), so opening one of
+ * their sessions in History and coming Back lands on the same profile.
  */
-export function PeopleScreen({ onBack }) {
+export function PeopleScreen({ onBack, openPersonId = null, personBackLabel = 'People', onOpenPerson, onOpenSession }) {
   const [people, setPeople] = useState([])
   const [loading, setLoading] = useState(true)
-  const [editingId, setEditingId] = useState(null)
-  const [editFirst, setEditFirst] = useState('')
-  const [editLast, setEditLast] = useState('')
-  const editInputRef = useRef(null)
   // app/people-roster-delete-confirm: the ✕ button only *arms* a delete now
   // (same "swipe/tap arms, dialog performs" pattern as History's own
   // delete flow) — removing someone from the roster has no undo, so a
   // single accidental tap on ✕ shouldn't be enough to do it.
-  const [confirmPerson, setConfirmPerson] = useState(null)
+  // app/people-bulk-delete: the confirm dialog takes a list, so the same
+  // dialog serves the single ✕ and "Remove N selected".
+  const [confirmPeople, setConfirmPeople] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  // app/people-bulk-delete: Select mode swaps each row's ✕ for a checkbox,
+  // with Select all and a Remove bar at the bottom. Removing goes through
+  // the same confirm dialog, so Select all + Remove is two deliberate taps
+  // plus a confirm, never one accidental one.
+  const [selecting, setSelecting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const allSelected = people.length > 0 && selectedIds.size === people.length
+
+  function startSelecting() {
+    setSelectedIds(new Set())
+    setSelecting(true)
+  }
+
+  function stopSelecting() {
+    setSelecting(false)
+    setSelectedIds(new Set())
+  }
+
+  function toggleSelected(id) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds(allSelected ? new Set() : new Set(people.map((p) => p.id)))
+  }
 
   useEffect(() => {
     getPeople()
@@ -38,17 +72,9 @@ export function PeopleScreen({ onBack }) {
       .finally(() => setLoading(false))
   }, [])
 
-  function startEdit(person) {
-    setEditingId(person.id)
-    setEditFirst(person.first_name || person.name)
-    setEditLast(person.last_name || '')
-  }
-
-  async function saveEdit() {
-    const id = editingId
-    const trimmedFirst = editFirst.trim()
-    const trimmedLast = editLast.trim()
-    setEditingId(null)
+  async function handleRename(id, first, last) {
+    const trimmedFirst = first.trim()
+    const trimmedLast = last.trim()
     if (!id || !trimmedFirst) return
     const fullName = trimmedLast ? `${trimmedFirst} ${trimmedLast}` : trimmedFirst
     try {
@@ -66,17 +92,36 @@ export function PeopleScreen({ onBack }) {
   }
 
   async function handleConfirmDelete() {
-    if (!confirmPerson) return
+    if (!confirmPeople?.length) return
+    const ids = confirmPeople.map((p) => p.id)
     setDeleting(true)
     try {
-      await deletePerson(confirmPerson.id)
-      setPeople((prev) => prev.filter((p) => p.id !== confirmPerson.id))
-      setConfirmPerson(null)
+      await deletePeople(ids)
+      const removed = new Set(ids)
+      setPeople((prev) => prev.filter((p) => !removed.has(p.id)))
+      setConfirmPeople(null)
+      if (selecting) stopSelecting()
     } catch (err) {
-      console.error('Failed to delete person', err)
+      console.error('Failed to delete people', err)
     } finally {
       setDeleting(false)
     }
+  }
+
+  const selectedPeople = people.filter((p) => selectedIds.has(p.id))
+
+  const openPerson = openPersonId ? people.find((p) => p.id === openPersonId) : null
+  if (openPerson) {
+    return (
+      <PersonDetail
+        key={openPerson.id}
+        person={openPerson}
+        backLabel={personBackLabel}
+        onBack={() => onOpenPerson(null)}
+        onRename={(first, last) => handleRename(openPerson.id, first, last)}
+        onOpenSession={(sessionId) => onOpenSession(openPerson.id, sessionId)}
+      />
+    )
   }
 
   return (
@@ -90,10 +135,21 @@ export function PeopleScreen({ onBack }) {
           >
             <BackIcon /> Back
           </button>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">People</h1>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="font-display text-2xl font-semibold tracking-tight">People</h1>
+            {people.length > 0 && (
+              <button
+                type="button"
+                onClick={selecting ? stopSelecting : startSelecting}
+                className="rounded-full bg-smoke px-3.5 py-1.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
+              >
+                {selecting ? 'Cancel' : 'Select'}
+              </button>
+            )}
+          </div>
           <p className="text-sm text-paper-dim">
-            Everyone who's shown up before — tap a name to fix a typo, or remove someone who
-            isn't coming around. New names join this list on their own the next time you type
+            Everyone who's shown up before. Tap someone to see what they've been drinking, or
+            remove someone who isn't coming around. New names join this list on their own the next time you type
             one in "Who's joining".
           </p>
         </header>
@@ -110,103 +166,139 @@ export function PeopleScreen({ onBack }) {
             No one yet. Names you add to a session show up here automatically.
           </div>
         ) : (
-          <ul className="space-y-2">
-            {people.map((person) => {
-              const isEditing = editingId === person.id
-              return (
-                <li
-                  key={person.id}
-                  className="flex items-center gap-2 rounded-xl bg-smoke px-3 py-2.5 ring-1 ring-smoke-light"
+          <div className="space-y-2">
+            {selecting && (
+              <div className="flex items-center justify-between px-1">
+                <span className="text-sm text-paper-dim" aria-live="polite">
+                  {selectedIds.size === 0 ? 'Tap people to select them' : `${selectedIds.size} selected`}
+                </span>
+                <button
+                  type="button"
+                  onClick={toggleSelectAll}
+                  className="rounded-full px-3 py-1 text-sm font-semibold text-ember transition hover:bg-ember/10 active:scale-95"
                 >
-                  {isEditing ? (
-                    // app/participant-first-last-name: saves on blur at the
-                    // *container* level, checked via relatedTarget - tabbing
-                    // from First to Last moves focus to a sibling still
-                    // inside this div, so that doesn't commit/close the
-                    // edit; only focus actually leaving both fields does.
-                    // A single input's onBlur (the old, one-field version
-                    // of this) would've closed editing the moment someone
-                    // tabbed from First into Last.
-                    <div
-                      className="flex min-w-0 flex-1 gap-1.5"
-                      onBlur={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget)) saveEdit()
-                      }}
-                    >
-                      <input
-                        ref={editInputRef}
-                        autoFocus
-                        value={editFirst}
-                        onChange={(e) => setEditFirst(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') saveEdit()
-                          if (e.key === 'Escape') setEditingId(null)
-                        }}
-                        placeholder="First name"
-                        aria-label="First name"
-                        className="min-w-0 flex-1 rounded-lg bg-ink px-2 py-1 text-sm text-paper outline-none ring-1 ring-ember"
-                      />
-                      <input
-                        value={editLast}
-                        onChange={(e) => setEditLast(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') saveEdit()
-                          if (e.key === 'Escape') setEditingId(null)
-                        }}
-                        placeholder="Last name"
-                        aria-label="Last name"
-                        className="min-w-0 flex-1 rounded-lg bg-ink px-2 py-1 text-sm text-paper outline-none ring-1 ring-ember"
-                      />
-                    </div>
-                  ) : (
+                  {allSelected ? 'Deselect all' : `Select all (${people.length})`}
+                </button>
+              </div>
+            )}
+            <ul className="space-y-2">
+              {people.map((person) => {
+                if (selecting) {
+                  const checked = selectedIds.has(person.id)
+                  return (
+                    <li key={person.id}>
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        onClick={() => toggleSelected(person.id)}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ring-1 transition active:scale-[0.99] ${
+                          checked ? 'bg-maroon/10 ring-maroon/40' : 'bg-smoke ring-smoke-light'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md ring-1 transition ${
+                            checked ? 'bg-maroon text-on-maroon ring-maroon' : 'bg-ink ring-smoke-light'
+                          }`}
+                        >
+                          {checked && (
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+                              <path d="m5 12 5 5 9-10" />
+                            </svg>
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-paper">{person.name}</span>
+                      </button>
+                    </li>
+                  )
+                }
+                return (
+                  <li
+                    key={person.id}
+                    className="flex items-center gap-2 rounded-xl bg-smoke px-3 py-2.5 ring-1 ring-smoke-light"
+                  >
                     <button
                       type="button"
-                      onClick={() => startEdit(person)}
-                      className="min-w-0 flex-1 truncate text-left text-sm text-paper transition hover:text-ember"
-                      title="Edit name"
+                      onClick={() => onOpenPerson(person.id)}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left text-sm text-paper transition hover:text-ember"
                     >
-                      {person.name}
+                      <span className="truncate">{person.name}</span>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-paper-dim" aria-hidden="true">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
                     </button>
-                  )}
-                  {!isEditing && (
                     <button
                       type="button"
-                      onClick={() => setConfirmPerson(person)}
+                      onClick={() => setConfirmPeople([person])}
                       aria-label={`Remove ${person.name} from the roster`}
                       className="shrink-0 rounded-lg px-2.5 py-1.5 text-maroon-dim transition hover:bg-maroon/20 active:scale-90"
                     >
                       ✕
                     </button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
+        {/* app/people-bulk-delete: Remove bar, pinned to the bottom so it's
+            reachable however long the list is. */}
+        {selecting && (
+          <div className="sticky bottom-0 -mx-6 bg-linear-to-t from-ink from-70% to-transparent px-6 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={() => setConfirmPeople(selectedPeople)}
+              disabled={selectedIds.size === 0}
+              className="w-full rounded-xl bg-maroon px-4 py-3 text-sm font-semibold text-on-maroon transition active:scale-95 disabled:opacity-40"
+            >
+              {selectedIds.size === 0
+                ? 'Remove'
+                : allSelected
+                  ? `Remove everyone (${selectedIds.size})`
+                  : `Remove ${selectedIds.size} ${selectedIds.size === 1 ? 'person' : 'people'}`}
+            </button>
+          </div>
         )}
       </div>
 
       {/* app/people-roster-delete-confirm: same warning-dialog shape as
           History's delete flows — tapping ✕ only arms this, confirming
-          here is what actually calls deletePerson. */}
-      {confirmPerson && (
+          here is what actually deletes (deletePeople, also used for a single
+          person). app/people-bulk-delete: takes a list of people. */}
+      {confirmPeople && (
         <div
           className="fixed inset-0 z-30 flex items-end justify-center bg-ink/70 p-4 backdrop-blur-sm sm:items-center"
-          onClick={() => !deleting && setConfirmPerson(null)}
+          onClick={() => !deleting && setConfirmPeople(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md space-y-3 rounded-2xl bg-smoke p-5 ring-1 ring-smoke-light"
           >
-            <h2 className="font-display text-base font-semibold text-paper">Remove this person?</h2>
+            <h2 className="font-display text-base font-semibold text-paper">
+              {confirmPeople.length === 1
+                ? 'Remove this person?'
+                : confirmPeople.length === people.length
+                  ? `Remove all ${confirmPeople.length} people?`
+                  : `Remove ${confirmPeople.length} people?`}
+            </h2>
             <p className="text-sm text-paper-dim">
-              Removes <span className="text-paper">{confirmPerson.name}</span> from the roster.
-              Past sessions keep their own record of them — this only stops them showing up in
-              future suggestions. This can't be undone.
+              Removes{' '}
+              <span className="text-paper">
+                {confirmPeople.length === 1
+                  ? confirmPeople[0].name
+                  : confirmPeople.length <= 3
+                    ? confirmPeople.map((p) => p.name).join(', ')
+                    : `${confirmPeople.slice(0, 2).map((p) => p.name).join(', ')} and ${confirmPeople.length - 2} others`}
+              </span>{' '}
+              from the roster. Past sessions keep their own record of them — this only stops them
+              showing up in future suggestions. This can't be undone.
             </p>
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setConfirmPerson(null)}
+                onClick={() => setConfirmPeople(null)}
                 disabled={deleting}
                 className="flex-1 rounded-xl px-3 py-2 text-sm font-semibold text-paper ring-1 ring-smoke-light transition hover:bg-smoke-light active:scale-95 disabled:opacity-40"
               >

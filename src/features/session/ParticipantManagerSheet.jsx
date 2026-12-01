@@ -34,8 +34,10 @@ export function ParticipantManagerSheet({
   onClose,
 }) {
   const [editingId, setEditingId] = useState(null)
-  const [editValue, setEditValue] = useState('')
-  const [newName, setNewName] = useState('')
+  const [editFirst, setEditFirst] = useState('')
+  const [editLast, setEditLast] = useState('')
+  const [newFirst, setNewFirst] = useState('')
+  const [newLast, setNewLast] = useState('')
   const [pausingId, setPausingId] = useState(null)
 
   // UX fix: with a long roster, adding someone appends them off the
@@ -52,22 +54,43 @@ export function ParticipantManagerSheet({
     prevCountRef.current = participants.length
   }, [participants.length])
 
+  // First and last name are separate fields here too, matching Who's
+  // joining (app/participant-first-last-name). With one box, "Juan
+  // Delacruz" became a first name with no last name.
   function startEdit(p) {
     setEditingId(p.id)
-    setEditValue(p.name)
+    setEditFirst(p.firstName || p.name)
+    setEditLast(p.lastName || '')
   }
 
   function saveEdit() {
-    if (editingId) onRename(editingId, editValue)
+    if (editingId && editFirst.trim()) onRename(editingId, editFirst, editLast)
     setEditingId(null)
+  }
+
+  // The edit has two inputs, so only save when focus leaves both of them
+  // (tabbing from First to Last shouldn't end the edit).
+  function handleEditBlur(e) {
+    if (e.currentTarget.contains(e.relatedTarget)) return
+    saveEdit()
+  }
+
+  function handleEditKeyDown(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      saveEdit()
+    }
+    if (e.key === 'Escape') setEditingId(null)
   }
 
   function submitAdd(e) {
     e.preventDefault()
-    const trimmed = newName.trim()
-    if (!trimmed) return
-    setNewName('')
-    onAdd(trimmed)
+    const first = newFirst.trim()
+    if (!first) return
+    const last = newLast.trim()
+    setNewFirst('')
+    setNewLast('')
+    onAdd(first, last)
   }
 
   return (
@@ -96,17 +119,27 @@ export function ParticipantManagerSheet({
                 }`}
               >
                 {isEditing ? (
-                  <input
-                    autoFocus
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveEdit()
-                      if (e.key === 'Escape') setEditingId(null)
-                    }}
-                    onBlur={saveEdit}
-                    className="min-w-0 flex-1 rounded-lg bg-smoke px-2 py-1 text-sm text-paper outline-none ring-1 ring-ember"
-                  />
+                  <div className="flex min-w-0 flex-1 gap-1.5" onBlur={handleEditBlur}>
+                    <input
+                      autoFocus
+                      value={editFirst}
+                      onChange={(e) => setEditFirst(e.target.value)}
+                      onKeyDown={handleEditKeyDown}
+                      placeholder="First name"
+                      aria-label="First name"
+                      autoComplete="off"
+                      className="min-w-0 flex-1 rounded-lg bg-smoke px-2 py-1 text-sm text-paper placeholder:text-paper-dim/60 outline-none ring-1 ring-smoke-light focus:ring-ember"
+                    />
+                    <input
+                      value={editLast}
+                      onChange={(e) => setEditLast(e.target.value)}
+                      onKeyDown={handleEditKeyDown}
+                      placeholder="Last name"
+                      aria-label="Last name"
+                      autoComplete="off"
+                      className="min-w-0 flex-1 rounded-lg bg-smoke px-2 py-1 text-sm text-paper placeholder:text-paper-dim/60 outline-none ring-1 ring-smoke-light focus:ring-ember"
+                    />
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -175,20 +208,33 @@ export function ParticipantManagerSheet({
           </div>
         )}
 
-        <form onSubmit={submitAdd} className="flex items-center gap-2">
-          <input
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Add someone who just joined"
-            className="min-w-0 flex-1 rounded-lg bg-ink px-3 py-2 text-sm text-paper placeholder:text-paper-dim/60 outline-none ring-1 ring-smoke-light focus:ring-ember"
-          />
-          <button
-            type="submit"
-            disabled={!newName.trim()}
-            className="shrink-0 rounded-lg bg-ember px-3 py-2 text-sm font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
-          >
-            Add
-          </button>
+        <form onSubmit={submitAdd} className="space-y-1.5">
+          <p className="px-1 text-xs text-paper-dim">Add someone who just joined</p>
+          <div className="flex items-center gap-2">
+            <input
+              value={newFirst}
+              onChange={(e) => setNewFirst(e.target.value)}
+              placeholder="First name"
+              aria-label="First name"
+              autoComplete="off"
+              className="min-w-0 flex-1 rounded-lg bg-ink px-3 py-2 text-sm text-paper placeholder:text-paper-dim/60 outline-none ring-1 ring-smoke-light focus:ring-ember"
+            />
+            <input
+              value={newLast}
+              onChange={(e) => setNewLast(e.target.value)}
+              placeholder="Last name"
+              aria-label="Last name"
+              autoComplete="off"
+              className="min-w-0 flex-1 rounded-lg bg-ink px-3 py-2 text-sm text-paper placeholder:text-paper-dim/60 outline-none ring-1 ring-smoke-light focus:ring-ember"
+            />
+            <button
+              type="submit"
+              disabled={!newFirst.trim()}
+              className="shrink-0 rounded-lg bg-ember px-3 py-2 text-sm font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
+            >
+              Add
+            </button>
+          </div>
         </form>
 
         {/* app/welcome-drink: some groups hand a drink to whoever just

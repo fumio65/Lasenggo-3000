@@ -216,3 +216,67 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   follow-up features locally on this same branch (one commit per
   feature, still tested by the user first), and give the single push
   command only when they say they're done.
+- 2026-12-01 — Behavior change to an existing feature, same branch
+  (`app/session-screen-layout`, batched per the process note above):
+  `app/end-session-sheet` replaced the three-stage in-header exit bar
+  with a one-confirm "End this session?" sheet. Updated `doc/TASKS.md`
+  (new entry + "superseded" note on the original confirm task) and
+  `doc/DECISIONS.md` (new entry + "superseded" note on "Exit confirm:
+  staged overlay").
+- 2026-12-01 — Behavior change to `app/clean-pump`, same batched branch:
+  `app/pump-clean-reminder` (offer only after real device pours; "Later"
+  leaves a reminder card on the start screen and Who's joining until a
+  full rinse). Updated `doc/TASKS.md` and `doc/DECISIONS.md`; no
+  data-model change (localStorage only).
+- 2026-12-01 — Behavior change, same batched branch: `app/app-menu`
+  (Who's joining header → compact top bar + grouped Menu sheet; History,
+  People, Drinks, Clean pump, Theme are rows in `AppMenuSheet.jsx` now,
+  the bar keeps only a tappable device-mode pill + Menu; pump
+  reminder slimmed to one row). Add future "go to another screen"
+  entries as Menu rows, not header pills. Updated `doc/TASKS.md` and
+  `doc/DECISIONS.md`.
+- 2026-12-01 — Bug fix, same batched branch:
+  `app/mid-session-first-last-name`. The in-session Manage participants
+  sheet now uses separate First / Last name fields (add and rename),
+  and resume restores first/last from the roster. Any new place that
+  adds or renames a participant should take first + last separately,
+  never one combined name. Updated `doc/TASKS.md`; no schema change.
+- 2026-12-01 — New feature, same batched branch: `app/people-bulk-delete`
+  (People screen Select mode: Select all + Remove, via the existing
+  confirm dialog; new `deletePeople(ids)`). Updated `doc/TASKS.md` and
+  `doc/DECISIONS.md`; no schema change.
+- 2026-12-01 — Behavior change, same batched branch: `app/pump-clean-gate`
+  (Start session / Resume ask "Clean the pump first" while the reminder
+  is on, except resuming the session that dirtied it; "Already cleaned"
+  confirms). Updated `doc/TASKS.md` and `doc/DECISIONS.md`. Note: this
+  repo has no Prettier config; if you run Prettier use `--no-semi
+  --single-quote` or it rewrites files out of house style.
+- 2026-12-01 — New feature, same batched branch: `app/drinks-bulk-delete`
+  (Drinks screen gets People's Select mode; new `deleteSavedDrinks(ids)`).
+  Keep People and Drinks list behavior in step when changing either.
+  Updated `doc/TASKS.md` and `doc/DECISIONS.md`; no schema change.
+- 2026-12-01 — New feature, same batched branch: `app/person-profile`
+  (People → tap a person: stats, drinks-per-session chart, what they
+  drink, sessions that open in History and Back to the profile; rename
+  moved into the profile). New `src/features/storage/personActivityQueries.js`
+  (read-only). Updated `doc/TASKS.md` and `doc/DECISIONS.md`; no schema
+  change.
+- 2026-12-01 — Follow-up to `app/person-profile`: Report section,
+  chart Drinks | mL switch and 3-session minimum, and
+  `src/shared/formatNumber.js` (compactNumber / compactVolume). Use
+  formatNumber for any number shown in a fixed-width spot so it scales
+  past 4 digits. Updated `doc/TASKS.md` and `doc/DECISIONS.md`.
+- 2026-12-01 — New feature, same batched branch: `app/drink-profile`
+  (Drinks -> tap a drink: stats, "Who loves it" ranked by portion-
+  weighted mL, sizes, report, chart, sessions). Profile UI is now shared
+  in `src/features/profile/` (profileFormat.js + ProfileParts.jsx); build
+  any future profile page from those. New `drinkActivityQueries.js`
+  (read-only). Updated `doc/TASKS.md` and `doc/DECISIONS.md`; no schema
+  change.
+- 2026-12-01 — New feature, same batched branch: `app/reset-all-data`
+  (Menu -> Reset all data: type RESET; wipes local tables, pump reminder,
+  theme, Who's joining list, and this device's Supabase rows; a pending
+  marker makes pull.js finish the online delete before ever pulling
+  again). Any new table holding user data must be added to
+  `storage/resetQueries.js` and, if synced, `sync/remoteReset.js`.
+  Updated `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.

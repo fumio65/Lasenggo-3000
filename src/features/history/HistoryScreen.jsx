@@ -7,8 +7,11 @@ import { HistoryDetail } from './HistoryDetail'
  * convention as App.jsx's top-level screen switching (see EXAMPLES.md) — kept
  * local here rather than in App since it's internal to this one feature.
  */
-export function HistoryScreen({ onExit, onResume }) {
-  const [selectedSessionId, setSelectedSessionId] = useState(null)
+export function HistoryScreen({ onExit, onResume, initialSessionId = null }) {
+  // app/person-profile: opened straight on one session (from a People
+  // profile); Back from it then leaves History entirely (onExit) instead
+  // of dropping into the list the user never came through.
+  const [selectedSessionId, setSelectedSessionId] = useState(initialSessionId)
 
   // UX fix: same root cause as App.jsx's top-level scroll reset — switching
   // to the detail view while scrolled down the list left the detail screen
@@ -21,7 +24,7 @@ export function HistoryScreen({ onExit, onResume }) {
     return (
       <HistoryDetail
         sessionId={selectedSessionId}
-        onBack={() => setSelectedSessionId(null)}
+        onBack={initialSessionId ? onExit : () => setSelectedSessionId(null)}
         onResume={onResume}
       />
     )

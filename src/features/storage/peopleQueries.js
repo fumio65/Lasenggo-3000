@@ -98,3 +98,28 @@ export async function deletePerson(personId) {
     }
   }
 }
+
+/** app/people-bulk-delete: removes several roster entries at once, same
+ * rules as deletePerson (local delete + tombstone first, remote delete
+ * best-effort), but with one Supabase call for the whole batch instead of
+ * one per person. */
+export async function deletePeople(personIds) {
+  if (!personIds.length) return
+  const db = getDatabase()
+  const now = new Date().toISOString()
+  for (const id of personIds) {
+    await db.run('DELETE FROM people WHERE id = ?', [id], false)
+    await db.run(
+      'INSERT OR REPLACE INTO deleted_people (id, deleted_at) VALUES (?, ?)',
+      [id, now],
+      false,
+    )
+  }
+  if (supabase) {
+    try {
+      await supabase.from('people').delete().in('id', personIds)
+    } catch (err) {
+      console.warn('Remote delete of people failed — local tombstones still prevent them coming back', err)
+    }
+  }
+}

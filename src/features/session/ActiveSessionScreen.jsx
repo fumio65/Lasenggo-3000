@@ -14,6 +14,7 @@ import { TrashIcon } from '../../shared/components/TrashIcon'
 import { SwitchIcon } from '../../shared/components/SwitchIcon'
 import { TimerIcon } from '../../shared/components/TimerIcon'
 import { PourVolumeSelector } from '../pour/PourVolumeSelector'
+import { markPumpUsed } from '../pour/pumpCleanReminder'
 import { playBuzzer, playTick, primeAudio } from '../../shared/playBuzzer'
 import {
   logEvent,
@@ -473,16 +474,21 @@ export function ActiveSessionScreen({
   // 'salo' (Drink for them) or 'extra' (Extra shot) — or null.
   const [standInPicker, setStandInPicker] = useState(null)
 
-  // app/confirm-exit-session: "Back" used to call onExit directly, which
-  // ends the session in the DB right away — one stray tap during a round
-  // and there was no way back to it. Now it's a three-stage confirm
-  // instead of a one-tap exit: 'idle' (plain Back button) -> 'confirm'
-  // (Back has expanded into "Keep going" / "End session") -> 'final' (a
-  // second, explicit "can't be undone" warning before onExit actually
-  // runs) — so neither the original stray tap nor a stray tap on the
-  // newly-exposed "End session" link can end the round by accident.
-  const [exitStage, setExitStage] = useState('idle')
-  const confirmingExit = exitStage !== 'idle'
+  // app/confirm-exit-session: "Back" never ends the session on its own.
+  // app/end-session-sheet: it opens an "End this session?" bottom sheet
+  // (was a cramped three-stage bar unfolding inside the header). One
+  // confirm is enough: the red End session button sits at the bottom of
+  // the screen, nowhere near where Back was tapped, so a double tap can't
+  // land on it; Keep going is focused, and backdrop / Escape keep going.
+  const [confirmingExit, setConfirmingExit] = useState(false)
+  const sessionPourCount = events.filter((e) => e.type === 'POUR').length
+  const sessionPassCount = events.filter((e) => e.type === 'PASS').length
+  useEffect(() => {
+    if (!confirmingExit) return
+    const onKey = (e) => e.key === 'Escape' && setConfirmingExit(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [confirmingExit])
 
   // app/pause-participant: the *rotation-skipping* state is session-scoped
   // only (never persisted, never affects the shared roster) — a plain Set
@@ -530,9 +536,16 @@ export function ActiveSessionScreen({
   // app/edit-participant-name: updates both halves of the one id — the
   // in-memory roster (so the ring/log reflect it immediately) and the DB
   // row for this session (so History picks it up too).
-  function handleRename(id, name) {
-    onRenameParticipant?.(id, name)
-    if (sessionId) renameParticipant(id, name.trim()).catch((err) => console.error('Failed to rename participant', err))
+  // First/last kept separate (app/participant-first-last-name) so the
+  // person still splits correctly in Who's joining's First/Last fields
+  // after the session; a single "name" here used to wipe that split.
+  function handleRename(id, firstName, lastName = '') {
+    const first = firstName.trim()
+    if (!first) return
+    const last = lastName.trim()
+    const fullName = last ? `${first} ${last}` : first
+    onRenameParticipant?.(id, fullName, first, last || null)
+    if (sessionId) renameParticipant(id, fullName).catch((err) => console.error('Failed to rename participant', err))
   }
 
   // app/add-participant-mid-session: someone joins the table after the
@@ -547,16 +560,21 @@ export function ActiveSessionScreen({
   // app/welcome-drink: returns the new participant's id once their row is
   // saved, so the sheet can offer them a welcome drink (handleWelcome) —
   // never before the person the POUR belongs to exists.
-  async function handleAddParticipant(name) {
-    const trimmed = name.trim()
-    if (!trimmed) return
+  // Takes first and last name separately, same as Who's joining: the
+  // sheet used to have one box, so "Juan Delacruz" was saved as a first
+  // name with no last name and came back that way in Who's joining.
+  async function handleAddParticipant(firstName, lastName = '') {
+    const first = firstName.trim()
+    if (!first) return
+    const last = lastName.trim()
+    const trimmed = last ? `${first} ${last}` : first
     let personId = null
     try {
-      personId = await findOrCreatePerson(trimmed, '')
+      personId = await findOrCreatePerson(first, last)
     } catch (err) {
       console.error('Failed to resolve roster person, adding without one', err)
     }
-    const id = onAddParticipant?.(trimmed, personId)
+    const id = onAddParticipant?.(trimmed, personId, first, last || null)
     if (id && sessionId) {
       try {
         await addSessionParticipant(sessionId, id, trimmed, personId)
@@ -737,6 +755,9 @@ export function ActiveSessionScreen({
   // useTurnManager's onStandInPour). Same pour/outcome flow either way.
   function startPour(drinker, kind = null) {
     if (isPouring || pendingPour || !current || !drinker) return
+    // app/pump-clean-reminder: drink has now been through the pump (device
+    // mode only; manual pours never touch it).
+    markPumpUsed(mode, sessionName, sessionId)
     const pourer = drinker
     const turnOwner = current
     pourSeqRef.current += 1
@@ -954,19 +975,6 @@ export function ActiveSessionScreen({
           phone-width viewport, which is this app's primary target. */}
       <div className="mx-auto grid max-w-3xl gap-8 md:grid-cols-[minmax(0,1fr)_280px] md:items-start">
         <div className="flex flex-col items-center gap-7">
-          {/* app/confirm-exit-session: Back expands in place into a confirm
-              bar (absolute overlay, origin-left scale animation) rather
-              than swapping to a native dialog or reflowing the layout —
-              it reads as the Back button unfolding rightward. The
-              Participants/Session-history row fades out while this is
-              open (rather than just sitting there to be covered) so the
-              bar never has anything behind it to overlap, and its width
-              is capped so it can't run past the edge of a narrow phone
-              screen either.
-              "Keep going" is the one safe, prominent (ember-filled, auto-
-              focused) action; "End session" is deliberately a plain
-              warning-colored link, not a filled button, so an accidental
-              second tap in the same spot can't repeat the mistake. */}
           {/* app/session-screen-layout: one header style. Back is a round
               icon button (the usual mobile back affordance, and it leaves
               room for the other two on a 360px phone); Participants and
@@ -974,88 +982,20 @@ export function ActiveSessionScreen({
               vertically centered on one row. Below 360px wide the pill
               labels collapse to icons (still read by screen readers). */}
           <div className="flex w-full items-center justify-between gap-2">
-            <div className="relative max-w-full">
-              <button
-                type="button"
-                onClick={() => setExitStage('confirm')}
-                aria-label="Back to participants"
-                title="Back"
-                aria-hidden={confirmingExit}
-                tabIndex={confirmingExit ? -1 : 0}
-                className={`flex h-9 w-9 items-center justify-center rounded-full bg-smoke text-paper-dim ring-1 ring-smoke-light transition-all duration-[220ms] ease-out hover:bg-smoke-light hover:text-paper active:scale-95 ${
-                  confirmingExit
-                    ? 'pointer-events-none scale-95 opacity-0 delay-0'
-                    : 'scale-100 opacity-100 delay-150'
-                }`}
-              >
-                <BackIcon />
-              </button>
-
-              <div
-                aria-hidden={!confirmingExit}
-                className={`absolute left-0 top-0 z-10 flex w-max max-w-[min(22rem,80vw)] origin-left flex-wrap items-center gap-2 rounded-2xl px-3 py-1.5 text-sm ring-1 transition-all duration-[220ms] ease-out ${
-                  exitStage === 'final' ? 'bg-maroon/15 ring-maroon/40' : 'bg-smoke ring-smoke-light'
-                } ${
-                  confirmingExit
-                    ? 'pointer-events-auto scale-x-100 opacity-100'
-                    : 'pointer-events-none scale-x-0 opacity-0'
-                }`}
-              >
-                {exitStage === 'final' ? (
-                  <>
-                    <span className="text-maroon-dim">End for good?</span>
-                    <button
-                      type="button"
-                      onClick={onExit}
-                      tabIndex={exitStage === 'final' ? 0 : -1}
-                      className="rounded-full bg-maroon px-2.5 py-1 text-xs font-semibold text-on-maroon transition active:scale-95"
-                    >
-                      Yes, end session
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExitStage('confirm')}
-                      tabIndex={exitStage === 'final' ? 0 : -1}
-                      autoFocus={exitStage === 'final'}
-                      className="rounded-full px-2.5 py-1 text-xs text-paper-dim transition hover:text-paper active:scale-95"
-                    >
-                      Cancel
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-paper-dim">End session?</span>
-                    <button
-                      type="button"
-                      onClick={() => setExitStage('idle')}
-                      tabIndex={exitStage === 'confirm' ? 0 : -1}
-                      autoFocus={exitStage === 'confirm'}
-                      className="rounded-full bg-ember px-2.5 py-1 text-xs font-semibold text-on-ember transition active:scale-95"
-                    >
-                      Keep going
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExitStage('final')}
-                      tabIndex={exitStage === 'confirm' ? 0 : -1}
-                      className="flex items-center gap-1 rounded-full px-2 py-1 text-xs text-maroon-dim transition hover:bg-maroon/10 hover:text-maroon active:scale-95"
-                    >
-                      <span aria-hidden="true">⚠</span> End session
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div
-              className={`flex shrink-0 items-center gap-2 transition-all duration-[220ms] ease-out ${
-                confirmingExit ? 'pointer-events-none opacity-0' : 'opacity-100'
-              }`}
+            <button
+              type="button"
+              onClick={() => setConfirmingExit(true)}
+              aria-label="Back to participants"
+              title="Back"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-smoke text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
             >
+              <BackIcon />
+            </button>
+
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setManagingParticipants(true)}
-                tabIndex={confirmingExit ? -1 : 0}
                 title="Participants"
                 className="flex h-9 items-center gap-1.5 rounded-full bg-smoke px-3.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 max-[359px]:px-2.5"
               >
@@ -1065,13 +1005,65 @@ export function ActiveSessionScreen({
               <button
                 type="button"
                 onClick={onViewHistory}
-                tabIndex={confirmingExit ? -1 : 0}
                 title="Session history"
                 className="flex h-9 items-center gap-1.5 rounded-full bg-smoke px-3.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 max-[359px]:px-2.5"
               >
                 <HistoryIcon />
                 <span className="max-[359px]:sr-only">History</span>
               </button>
+            </div>
+          </div>
+
+          {/* app/end-session-sheet: always mounted so it can animate out,
+              same convention as the drink sheets. */}
+          <div
+            className={`fixed inset-0 z-30 flex items-end justify-center bg-ink/70 p-4 backdrop-blur-sm transition-opacity duration-300 ease-out sm:items-center ${
+              confirmingExit ? 'opacity-100' : 'pointer-events-none opacity-0'
+            }`}
+            inert={!confirmingExit}
+            onClick={() => setConfirmingExit(false)}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="end-session-title"
+              aria-describedby="end-session-desc"
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-md space-y-5 rounded-3xl bg-smoke p-6 shadow-xl shadow-ink/30 ring-1 ring-smoke-light transition-all duration-300 ease-out ${
+                confirmingExit ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-8 scale-95 opacity-0 sm:translate-y-0'
+              }`}
+            >
+              <div className="space-y-1.5 text-center">
+                <h2 id="end-session-title" className="font-display text-xl font-semibold text-paper">
+                  End this session?
+                </h2>
+                <p className="text-sm text-paper-dim">
+                  {sessionName ? <span className="font-medium text-paper">{sessionName}</span> : 'This session'}
+                  {' · '}
+                  {sessionPourCount} pour{sessionPourCount === 1 ? '' : 's'} · {sessionPassCount} pass
+                  {sessionPassCount === 1 ? '' : 'es'}
+                </p>
+              </div>
+              <p id="end-session-desc" className="rounded-2xl bg-ink/60 px-4 py-3 text-center text-sm text-paper-dim">
+                Everything logged so far is saved. You can pick it back up later from Session history.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingExit(false)}
+                  autoFocus={confirmingExit}
+                  className="rounded-2xl bg-smoke-light px-4 py-3.5 font-display text-base font-semibold text-paper transition hover:brightness-105 active:scale-95"
+                >
+                  Keep going
+                </button>
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="rounded-2xl bg-maroon px-4 py-3.5 font-display text-base font-semibold text-on-maroon transition hover:brightness-110 active:scale-95"
+                >
+                  End session
+                </button>
+              </div>
             </div>
           </div>
 

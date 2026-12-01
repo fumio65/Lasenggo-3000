@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { DropletIcon } from '../../shared/components/DropletIcon'
 import { CLEAN_DURATIONS, CLEAN_IS_SIMULATED, startClean, stopClean } from '../ble/cleanPump'
+import { clearPumpNeedsCleaning } from './pumpCleanReminder'
 
 /**
  * app/clean-pump: rinse the pump and food-grade hose with water — a timed
@@ -26,6 +27,9 @@ export function CleanPumpDialog({ deviceId, offer = false, onClose }) {
       const left = Math.max(0, endAtRef.current - Date.now())
       setRemainingMs(left)
       if (left === 0) {
+        // app/pump-clean-reminder: a full rinse clears the reminder; one
+        // stopped early doesn't.
+        clearPumpNeedsCleaning()
         setRinses((n) => n + 1)
         setStage('done')
       }
@@ -72,7 +76,7 @@ export function CleanPumpDialog({ deviceId, offer = false, onClose }) {
             </h2>
             <p className="text-xs text-paper-dim">
               {stage === 'offer'
-                ? 'A quick water rinse keeps drink from drying inside the hose.'
+                ? "A quick water rinse keeps drink from drying inside the hose. Pick Later and you'll be reminded before the next session."
                 : 'Runs clean water through the pump and food-grade hose.'}
             </p>
           </div>

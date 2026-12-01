@@ -9,6 +9,14 @@ import { StartScreen } from './features/session/StartScreen'
 import { ThemeScreen } from './features/theme/ThemeScreen'
 import { disconnectDevice } from './features/ble/connectDevice'
 import { CleanPumpDialog } from './features/pour/CleanPumpDialog'
+import {
+  clearPumpNeedsCleaning,
+  pumpNeedsCleaning,
+  reminderIsFor,
+  usePumpCleanReminder,
+} from './features/pour/pumpCleanReminder'
+import { PumpCleanFirstDialog } from './features/pour/PumpCleanFirstDialog'
+import { ResetDataDialog } from './features/reset/ResetDataDialog'
 import { useParticipants } from './features/session/useParticipants'
 import { initDatabase } from './features/storage/db'
 import { createSession, endSession, resumeSession, getSessionForResume } from './features/storage/sessionQueries'
@@ -39,6 +47,24 @@ function App() {
   // (asked right after a session ends). Needs the device; dev builds can
   // run it simulated so it's testable before the hardware exists.
   const [cleanDialog, setCleanDialog] = useState(null)
+  // app/pump-clean-gate: { label, run } while the "Clean the pump first"
+  // dialog is up, holding the Start/Resume that was tapped so it can carry
+  // on after "I already cleaned it" / "... anyway".
+  const [pumpGate, setPumpGate] = useState(null)
+  const pumpReminder = usePumpCleanReminder()
+  // app/person-profile + app/drink-profile: which profile is open on the
+  // People / Drinks screens, and where a profile jumped to, so Back walks
+  // the same path in reverse: drink -> person -> session in History, then
+  // History Back -> person, person Back -> drink.
+  // historyFrom: { sessionId, returnTo: 'people' | 'drinks' } when History
+  // was opened straight on a session from a profile.
+  // personFrom: 'drinks' when the open person profile came from a drink.
+  const [openPersonId, setOpenPersonId] = useState(null)
+  const [openDrinkId, setOpenDrinkId] = useState(null)
+  const [historyFrom, setHistoryFrom] = useState(null)
+  const [personFrom, setPersonFrom] = useState(null)
+  // app/reset-all-data: the Reset all data dialog (Menu -> App).
+  const [resetOpen, setResetOpen] = useState(false)
   const canClean = mode === 'hardware' || import.meta.env.DEV
 
   // UX fix: screen switches are local-state only (no router/page nav — see
@@ -48,9 +74,11 @@ function App() {
   // Without this, starting a session while scrolled down the participant
   // list left the active session screen scrolled to that same offset,
   // hiding its header until the person scrolled back up themselves.
+  // app/person-profile: opening or closing a People profile is a screen
+  // change too, without `screen` changing.
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [screen])
+  }, [screen, openPersonId, openDrinkId])
   const [sessionId, setSessionId] = useState(null)
   const [sessionName, setSessionName] = useState('')
   const [passLimit, setPassLimit] = useState(null)
@@ -199,6 +227,26 @@ function App() {
     }
   }
 
+  // app/pump-clean-gate: Start session checks the pump reminder first.
+  function requestStartSession(...args) {
+    if (pumpNeedsCleaning()) {
+      setPumpGate({ label: 'Start session', run: () => handleStartSession(...args) })
+      return
+    }
+    handleStartSession(...args)
+  }
+
+  // Resuming the session that left drink in the pump needs no rinse (it's
+  // the same drink); resuming any other one does. Not checked while a
+  // session is already running (the pump is in use then anyway).
+  function requestResumeSession(id) {
+    if (!sessionId && pumpNeedsCleaning() && !reminderIsFor(id)) {
+      setPumpGate({ label: 'Resume session', run: () => handleResumeSession(id) })
+      return
+    }
+    handleResumeSession(id)
+  }
+
   async function handleExitSession() {
     if (sessionId) {
       try {
@@ -216,7 +264,9 @@ function App() {
     // rows, so reusing them for a second session (Start session again
     // without retyping anyone) would collide on participants.id.
     clearParticipants()
-    if (canClean) setCleanDialog('offer')
+    // app/pump-clean-reminder: only offer a rinse if drink actually went
+    // through the pump since the last one (no pours, nothing to clean).
+    if (canClean && pumpNeedsCleaning()) setCleanDialog('offer')
     triggerSync() // session just ended — a natural moment to push it (backend/sync-job)
   }
 
@@ -237,11 +287,18 @@ function App() {
       if (!session) return
       await resumeSession(sessionIdToResume)
       loadParticipants(
-        rows.map((row) => ({
-          id: row.id,
-          name: row.name,
-          personId: row.person_id ?? null,
-        })),
+        rows.map((row) => {
+          // Roster split only if it's still the same name (a mid-session
+          // rename changes the participant row, not the roster entry).
+          const sameName = row.person_name != null && row.person_name === row.name
+          return {
+            id: row.id,
+            name: row.name,
+            personId: row.person_id ?? null,
+            firstName: sameName ? row.first_name || null : null,
+            lastName: sameName ? row.last_name || null : null,
+          }
+        }),
       )
       setSessionId(sessionIdToResume)
       setSessionName(session.name || '')
@@ -298,8 +355,23 @@ function App() {
       )}
       {mode != null && screen === 'history' && (
         <HistoryScreen
-          onExit={() => setScreen(sessionId ? 'session' : 'participants')}
-          onResume={handleResumeSession}
+          key={historyFrom?.sessionId ?? 'list'}
+          initialSessionId={historyFrom?.sessionId ?? null}
+          onExit={() => {
+            if (historyFrom) {
+              setScreen(historyFrom.returnTo)
+              setHistoryFrom(null)
+              return
+            }
+            setScreen(sessionId ? 'session' : 'participants')
+          }}
+          onResume={(id) => {
+            setHistoryFrom(null)
+            setPersonFrom(null)
+            setOpenPersonId(null)
+            setOpenDrinkId(null)
+            requestResumeSession(id)
+          }}
         />
       )}
       {/* app/people-roster: only reachable from the participants screen (not
@@ -307,10 +379,54 @@ function App() {
           browse the whole roster, and ActiveSessionScreen's own "Manage
           participants" sheet already covers renaming *this session's*
           people. */}
-      {mode != null && screen === 'people' && <PeopleScreen onBack={() => setScreen('participants')} />}
+      {mode != null && screen === 'people' && (
+        <PeopleScreen
+          onBack={() => {
+            setOpenPersonId(null)
+            setScreen('participants')
+          }}
+          openPersonId={openPersonId}
+          personBackLabel={personFrom === 'drinks' ? 'Drink' : 'People'}
+          onOpenPerson={(id) => {
+            // Back from a person opened from a drink returns to that drink.
+            if (id == null && personFrom === 'drinks') {
+              setOpenPersonId(null)
+              setPersonFrom(null)
+              setScreen('drinks')
+              return
+            }
+            setOpenPersonId(id)
+          }}
+          onOpenSession={(personId, sessionIdToOpen) => {
+            setOpenPersonId(personId)
+            setHistoryFrom({ sessionId: sessionIdToOpen, returnTo: 'people' })
+            setScreen('history')
+          }}
+        />
+      )}
       {/* app/saved-drinks: the saved drinks list, reached from the same
           header as People. */}
-      {mode != null && screen === 'drinks' && <DrinksScreen onBack={() => setScreen('participants')} />}
+      {mode != null && screen === 'drinks' && (
+        <DrinksScreen
+          onBack={() => {
+            setOpenDrinkId(null)
+            setScreen('participants')
+          }}
+          openDrinkId={openDrinkId}
+          onOpenDrink={setOpenDrinkId}
+          onOpenSession={(drinkId, sessionIdToOpen) => {
+            setOpenDrinkId(drinkId)
+            setHistoryFrom({ sessionId: sessionIdToOpen, returnTo: 'drinks' })
+            setScreen('history')
+          }}
+          onOpenPerson={(drinkId, personId) => {
+            setOpenDrinkId(drinkId)
+            setOpenPersonId(personId)
+            setPersonFrom('drinks')
+            setScreen('people')
+          }}
+        />
+      )}
       {/* app/custom-theme: same header as People / Drinks. */}
       {mode != null && screen === 'theme' && <ThemeScreen onBack={() => setScreen('participants')} />}
       {mode != null && !sessionId && screen === 'participants' && (
@@ -323,20 +439,67 @@ function App() {
           onMoveUp={(id) => moveParticipant(id, -1)}
           onMoveDown={(id) => moveParticipant(id, 1)}
           onReorder={reorderParticipants}
-          onStartSession={handleStartSession}
+          onStartSession={requestStartSession}
           startingSession={starting}
           onViewHistory={() => setScreen('history')}
-          onViewPeople={() => setScreen('people')}
-          onViewDrinks={() => setScreen('drinks')}
+          onViewPeople={() => {
+            setOpenPersonId(null)
+            setPersonFrom(null)
+            setScreen('people')
+          }}
+          onViewDrinks={() => {
+            setOpenDrinkId(null)
+            setScreen('drinks')
+          }}
           onViewTheme={() => setScreen('theme')}
           mode={mode}
           onCleanPump={() => setCleanDialog('open')}
           canClean={canClean}
+          onResetData={() => setResetOpen(true)}
           onChangeMode={() => {
             disconnectDevice(bleDeviceId)
             setBleDeviceId(null)
             setMode(null)
           }}
+        />
+      )}
+      {resetOpen && (
+        <ResetDataDialog
+          onClose={() => setResetOpen(false)}
+          onDone={() => {
+            // The data is gone; drop anything in memory that pointed at it.
+            setResetOpen(false)
+            clearParticipants()
+            setOpenPersonId(null)
+            setOpenDrinkId(null)
+            setHistoryFrom(null)
+            setPersonFrom(null)
+            setPumpGate(null)
+            setScreen('participants')
+          }}
+        />
+      )}
+      {pumpGate && pumpReminder && (
+        <PumpCleanFirstDialog
+          reminder={pumpReminder}
+          actionLabel={pumpGate.label}
+          canClean={canClean}
+          onCleanNow={() => {
+            setPumpGate(null)
+            setCleanDialog('open')
+          }}
+          onAlreadyCleaned={() => {
+            const { run } = pumpGate
+            setPumpGate(null)
+            clearPumpNeedsCleaning()
+            run()
+          }}
+          onContinueAnyway={() => {
+            const { run } = pumpGate
+            setPumpGate(null)
+            run()
+          }}
+          onCancel={() => setPumpGate(null)}
         />
       )}
       {cleanDialog && mode != null && !sessionId && (

@@ -467,8 +467,16 @@ export async function getSessionForResume(sessionId) {
   const db = getDatabase()
   const sessionResult = await db.query('SELECT * FROM sessions WHERE id = ?', [sessionId])
   const session = sessionResult.values?.[0] ?? null
+  // first/last come from the roster entry (participants only stores the
+  // full name), so a resumed person still splits into First/Last name in
+  // Who's joining. Only used by the caller when the names still match.
   const participantsResult = await db.query(
-    'SELECT id, name, person_id FROM participants WHERE session_id = ? ORDER BY rowid',
+    `SELECT pa.id, pa.name, pa.person_id,
+            pe.name AS person_name, pe.first_name, pe.last_name
+       FROM participants pa
+       LEFT JOIN people pe ON pe.id = pa.person_id
+      WHERE pa.session_id = ?
+      ORDER BY pa.rowid`,
     [sessionId],
   )
   return { session, participants: participantsResult.values ?? [] }
