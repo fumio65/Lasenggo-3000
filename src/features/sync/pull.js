@@ -2,6 +2,7 @@ import { supabase } from './supabaseClient'
 import { getDeviceId } from './auth'
 import { getDatabase } from '../storage/db'
 import { isNetworkError } from './networkError'
+import { retryPendingRemoteReset } from './remoteReset'
 
 /**
  * app/history-sync-fallback: pulls this device's sessions (+ their
@@ -30,6 +31,12 @@ export async function pullSessions() {
 
   const deviceId = await getDeviceId()
   if (!deviceId) return { ok: false, reason: 'not-signed-in' }
+
+  // app/reset-all-data: if a reset couldn't delete the online copy yet,
+  // finish that first. Until it succeeds, pull nothing: pulling now would
+  // bring back exactly the data the user just erased.
+  const reset = await retryPendingRemoteReset()
+  if (!reset.ok) return { ok: false, reason: 'reset-pending' }
 
   const db = getDatabase()
 

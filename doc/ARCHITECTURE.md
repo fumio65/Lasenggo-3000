@@ -161,6 +161,14 @@ locally for `app/pause-reason-tag`/the pour-volume breakdown while the Supabase
 project was paused, and only caught up once it was resumed. See TASKS.md for the
 full catch-up notes if a future schema change needs this history.
 
+**Reset all data (app/reset-all-data):** wipes every local table and
+deletes this device's Supabase rows created before the reset (children
+first: events, drinks, participants, sessions, then people,
+saved_drinks). If that online delete can't complete, the localStorage
+key `lasenggo.remoteResetPending` (`{ resetAt }`) stays set and
+`pullSessions` retries it before pulling, pulling nothing until it
+succeeds (see `src/features/sync/remoteReset.js`).
+
 ## BLE API (App ↔ ESP32)
 
 Custom GATT service, advertised as `"Lasenggo3000"`.

@@ -7,11 +7,14 @@ import { ParticipantManagerSheet } from './ParticipantManagerSheet'
 import { usePourVolume, POUR_VOLUMES } from '../pour/usePourVolume'
 import { BackIcon } from '../../shared/components/BackIcon'
 import { HistoryIcon } from '../../shared/components/HistoryIcon'
+import { PeopleIcon } from '../../shared/components/PeopleIcon'
+import { GlassIcon } from '../../shared/components/GlassIcon'
 import { EditIcon } from '../../shared/components/EditIcon'
 import { TrashIcon } from '../../shared/components/TrashIcon'
 import { SwitchIcon } from '../../shared/components/SwitchIcon'
 import { TimerIcon } from '../../shared/components/TimerIcon'
 import { PourVolumeSelector } from '../pour/PourVolumeSelector'
+import { markPumpUsed } from '../pour/pumpCleanReminder'
 import { playBuzzer, playTick, primeAudio } from '../../shared/playBuzzer'
 import {
   logEvent,
@@ -80,6 +83,10 @@ export function ActiveSessionScreen({
   // drink" panel below the "Now serving" row.
   const [currentDrink, setCurrentDrink] = useState(null)
   const [switching, setSwitching] = useState(false)
+  // app/session-screen-layout: the "Track a drink" sheet, opened from the
+  // slim "No drink tracked" row (the form used to sit inline, ~200px tall,
+  // and pushed Pass/Pour below the fold).
+  const [addingDrink, setAddingDrink] = useState(false)
   const [switchName, setSwitchName] = useState('')
   const [switchVolumeInput, setSwitchVolumeInput] = useState('')
   const [switchVolumeUnit, setSwitchVolumeUnit] = useState('ml')
@@ -284,6 +291,7 @@ export function ActiveSessionScreen({
     const trimmed = startDrinkName.trim()
     const volumeMl = parseVolumeToMl(startDrinkVolumeInput, startDrinkVolumeUnit)
     if (!sessionId || !trimmed || volumeMl == null) return
+    setAddingDrink(false)
     // addDrink defaults to status 'serving' and demotes whatever was
     // current first - a no-op demote here since currentDrink is null,
     // the same function the "switch to a different drink" path already
@@ -466,16 +474,21 @@ export function ActiveSessionScreen({
   // 'salo' (Drink for them) or 'extra' (Extra shot) — or null.
   const [standInPicker, setStandInPicker] = useState(null)
 
-  // app/confirm-exit-session: "Back" used to call onExit directly, which
-  // ends the session in the DB right away — one stray tap during a round
-  // and there was no way back to it. Now it's a three-stage confirm
-  // instead of a one-tap exit: 'idle' (plain Back button) -> 'confirm'
-  // (Back has expanded into "Keep going" / "End session") -> 'final' (a
-  // second, explicit "can't be undone" warning before onExit actually
-  // runs) — so neither the original stray tap nor a stray tap on the
-  // newly-exposed "End session" link can end the round by accident.
-  const [exitStage, setExitStage] = useState('idle')
-  const confirmingExit = exitStage !== 'idle'
+  // app/confirm-exit-session: "Back" never ends the session on its own.
+  // app/end-session-sheet: it opens an "End this session?" bottom sheet
+  // (was a cramped three-stage bar unfolding inside the header). One
+  // confirm is enough: the red End session button sits at the bottom of
+  // the screen, nowhere near where Back was tapped, so a double tap can't
+  // land on it; Keep going is focused, and backdrop / Escape keep going.
+  const [confirmingExit, setConfirmingExit] = useState(false)
+  const sessionPourCount = events.filter((e) => e.type === 'POUR').length
+  const sessionPassCount = events.filter((e) => e.type === 'PASS').length
+  useEffect(() => {
+    if (!confirmingExit) return
+    const onKey = (e) => e.key === 'Escape' && setConfirmingExit(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [confirmingExit])
 
   // app/pause-participant: the *rotation-skipping* state is session-scoped
   // only (never persisted, never affects the shared roster) — a plain Set
@@ -523,9 +536,16 @@ export function ActiveSessionScreen({
   // app/edit-participant-name: updates both halves of the one id — the
   // in-memory roster (so the ring/log reflect it immediately) and the DB
   // row for this session (so History picks it up too).
-  function handleRename(id, name) {
-    onRenameParticipant?.(id, name)
-    if (sessionId) renameParticipant(id, name.trim()).catch((err) => console.error('Failed to rename participant', err))
+  // First/last kept separate (app/participant-first-last-name) so the
+  // person still splits correctly in Who's joining's First/Last fields
+  // after the session; a single "name" here used to wipe that split.
+  function handleRename(id, firstName, lastName = '') {
+    const first = firstName.trim()
+    if (!first) return
+    const last = lastName.trim()
+    const fullName = last ? `${first} ${last}` : first
+    onRenameParticipant?.(id, fullName, first, last || null)
+    if (sessionId) renameParticipant(id, fullName).catch((err) => console.error('Failed to rename participant', err))
   }
 
   // app/add-participant-mid-session: someone joins the table after the
@@ -540,16 +560,21 @@ export function ActiveSessionScreen({
   // app/welcome-drink: returns the new participant's id once their row is
   // saved, so the sheet can offer them a welcome drink (handleWelcome) —
   // never before the person the POUR belongs to exists.
-  async function handleAddParticipant(name) {
-    const trimmed = name.trim()
-    if (!trimmed) return
+  // Takes first and last name separately, same as Who's joining: the
+  // sheet used to have one box, so "Juan Delacruz" was saved as a first
+  // name with no last name and came back that way in Who's joining.
+  async function handleAddParticipant(firstName, lastName = '') {
+    const first = firstName.trim()
+    if (!first) return
+    const last = lastName.trim()
+    const trimmed = last ? `${first} ${last}` : first
     let personId = null
     try {
-      personId = await findOrCreatePerson(trimmed, '')
+      personId = await findOrCreatePerson(first, last)
     } catch (err) {
       console.error('Failed to resolve roster person, adding without one', err)
     }
-    const id = onAddParticipant?.(trimmed, personId)
+    const id = onAddParticipant?.(trimmed, personId, first, last || null)
     if (id && sessionId) {
       try {
         await addSessionParticipant(sessionId, id, trimmed, personId)
@@ -730,6 +755,9 @@ export function ActiveSessionScreen({
   // useTurnManager's onStandInPour). Same pour/outcome flow either way.
   function startPour(drinker, kind = null) {
     if (isPouring || pendingPour || !current || !drinker) return
+    // app/pump-clean-reminder: drink has now been through the pump (device
+    // mode only; manual pours never touch it).
+    markPumpUsed(mode, sessionName, sessionId)
     const pourer = drinker
     const turnOwner = current
     pourSeqRef.current += 1
@@ -947,114 +975,95 @@ export function ActiveSessionScreen({
           phone-width viewport, which is this app's primary target. */}
       <div className="mx-auto grid max-w-3xl gap-8 md:grid-cols-[minmax(0,1fr)_280px] md:items-start">
         <div className="flex flex-col items-center gap-7">
-          {/* app/confirm-exit-session: Back expands in place into a confirm
-              bar (absolute overlay, origin-left scale animation) rather
-              than swapping to a native dialog or reflowing the layout —
-              it reads as the Back button unfolding rightward. The
-              Participants/Session-history row fades out while this is
-              open (rather than just sitting there to be covered) so the
-              bar never has anything behind it to overlap, and its width
-              is capped so it can't run past the edge of a narrow phone
-              screen either.
-              "Keep going" is the one safe, prominent (ember-filled, auto-
-              focused) action; "End session" is deliberately a plain
-              warning-colored link, not a filled button, so an accidental
-              second tap in the same spot can't repeat the mistake. */}
-          <div className="flex w-full items-start justify-between">
-            <div className="relative max-w-full">
-              <button
-                type="button"
-                onClick={() => setExitStage('confirm')}
-                aria-label="Back to participants"
-                aria-hidden={confirmingExit}
-                tabIndex={confirmingExit ? -1 : 0}
-                className={`flex items-center gap-1.5 rounded-full bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition-all duration-[220ms] ease-out hover:bg-smoke-light hover:text-paper active:scale-95 ${
-                  confirmingExit
-                    ? 'pointer-events-none scale-95 opacity-0 delay-0'
-                    : 'scale-100 opacity-100 delay-150'
-                }`}
-              >
-                <BackIcon /> Back
-              </button>
-
-              <div
-                aria-hidden={!confirmingExit}
-                className={`absolute left-0 top-0 z-10 flex w-max max-w-[min(22rem,80vw)] origin-left flex-wrap items-center gap-2 rounded-2xl px-3 py-1.5 text-sm ring-1 transition-all duration-[220ms] ease-out ${
-                  exitStage === 'final' ? 'bg-maroon/15 ring-maroon/40' : 'bg-smoke ring-smoke-light'
-                } ${
-                  confirmingExit
-                    ? 'pointer-events-auto scale-x-100 opacity-100'
-                    : 'pointer-events-none scale-x-0 opacity-0'
-                }`}
-              >
-                {exitStage === 'final' ? (
-                  <>
-                    <span className="text-maroon-dim">End for good?</span>
-                    <button
-                      type="button"
-                      onClick={onExit}
-                      tabIndex={exitStage === 'final' ? 0 : -1}
-                      className="rounded-full bg-maroon px-2.5 py-1 text-xs font-semibold text-on-maroon transition active:scale-95"
-                    >
-                      Yes, end session
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExitStage('confirm')}
-                      tabIndex={exitStage === 'final' ? 0 : -1}
-                      autoFocus={exitStage === 'final'}
-                      className="rounded-full px-2.5 py-1 text-xs text-paper-dim transition hover:text-paper active:scale-95"
-                    >
-                      Cancel
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-paper-dim">End session?</span>
-                    <button
-                      type="button"
-                      onClick={() => setExitStage('idle')}
-                      tabIndex={exitStage === 'confirm' ? 0 : -1}
-                      autoFocus={exitStage === 'confirm'}
-                      className="rounded-full bg-ember px-2.5 py-1 text-xs font-semibold text-on-ember transition active:scale-95"
-                    >
-                      Keep going
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExitStage('final')}
-                      tabIndex={exitStage === 'confirm' ? 0 : -1}
-                      className="flex items-center gap-1 rounded-full px-2 py-1 text-xs text-maroon-dim transition hover:bg-maroon/10 hover:text-maroon active:scale-95"
-                    >
-                      <span aria-hidden="true">⚠</span> End session
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div
-              className={`flex items-center gap-2 transition-all duration-[220ms] ease-out ${
-                confirmingExit ? 'pointer-events-none opacity-0' : 'opacity-100'
-              }`}
+          {/* app/session-screen-layout: one header style. Back is a round
+              icon button (the usual mobile back affordance, and it leaves
+              room for the other two on a 360px phone); Participants and
+              History are matching pills with icons, same height, all
+              vertically centered on one row. Below 360px wide the pill
+              labels collapse to icons (still read by screen readers). */}
+          <div className="flex w-full items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmingExit(true)}
+              aria-label="Back to participants"
+              title="Back"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-smoke text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
             >
+              <BackIcon />
+            </button>
+
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setManagingParticipants(true)}
-                tabIndex={confirmingExit ? -1 : 0}
-                className="flex items-center gap-1.5 rounded-lg bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
+                title="Participants"
+                className="flex h-9 items-center gap-1.5 rounded-full bg-smoke px-3.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 max-[359px]:px-2.5"
               >
-                Participants
+                <PeopleIcon />
+                <span className="max-[359px]:sr-only">Participants</span>
               </button>
               <button
                 type="button"
                 onClick={onViewHistory}
-                tabIndex={confirmingExit ? -1 : 0}
-                className="flex items-center gap-1.5 rounded-lg bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
+                title="Session history"
+                className="flex h-9 items-center gap-1.5 rounded-full bg-smoke px-3.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 max-[359px]:px-2.5"
               >
                 <HistoryIcon />
-                Session history
+                <span className="max-[359px]:sr-only">History</span>
               </button>
+            </div>
+          </div>
+
+          {/* app/end-session-sheet: always mounted so it can animate out,
+              same convention as the drink sheets. */}
+          <div
+            className={`fixed inset-0 z-30 flex items-end justify-center bg-ink/70 p-4 backdrop-blur-sm transition-opacity duration-300 ease-out sm:items-center ${
+              confirmingExit ? 'opacity-100' : 'pointer-events-none opacity-0'
+            }`}
+            inert={!confirmingExit}
+            onClick={() => setConfirmingExit(false)}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="end-session-title"
+              aria-describedby="end-session-desc"
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-md space-y-5 rounded-3xl bg-smoke p-6 shadow-xl shadow-ink/30 ring-1 ring-smoke-light transition-all duration-300 ease-out ${
+                confirmingExit ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-8 scale-95 opacity-0 sm:translate-y-0'
+              }`}
+            >
+              <div className="space-y-1.5 text-center">
+                <h2 id="end-session-title" className="font-display text-xl font-semibold text-paper">
+                  End this session?
+                </h2>
+                <p className="text-sm text-paper-dim">
+                  {sessionName ? <span className="font-medium text-paper">{sessionName}</span> : 'This session'}
+                  {' · '}
+                  {sessionPourCount} pour{sessionPourCount === 1 ? '' : 's'} · {sessionPassCount} pass
+                  {sessionPassCount === 1 ? '' : 'es'}
+                </p>
+              </div>
+              <p id="end-session-desc" className="rounded-2xl bg-ink/60 px-4 py-3 text-center text-sm text-paper-dim">
+                Everything logged so far is saved. You can pick it back up later from Session history.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingExit(false)}
+                  autoFocus={confirmingExit}
+                  className="rounded-2xl bg-smoke-light px-4 py-3.5 font-display text-base font-semibold text-paper transition hover:brightness-105 active:scale-95"
+                >
+                  Keep going
+                </button>
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="rounded-2xl bg-maroon px-4 py-3.5 font-display text-base font-semibold text-on-maroon transition hover:brightness-110 active:scale-95"
+                >
+                  End session
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1271,51 +1280,91 @@ export function ActiveSessionScreen({
               it becomes "Now serving" immediately and this form is
               replaced by that panel on the next render. */}
           {!currentDrink && (
-            <form
-              onSubmit={handleStartDrinkSubmit}
-              className="w-full max-w-md space-y-2 rounded-2xl bg-smoke px-4 py-3 ring-1 ring-smoke-light"
-            >
-              <p className="text-xs text-paper-dim">
-                Forgot to add a drink at the start? Start tracking one now.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <DrinkNameInput
-                  id="start-drink-name"
-                  value={startDrinkName}
-                  onChange={setStartDrinkName}
-                  onPick={(d) => {
-                  setStartDrinkName(d.name)
-                  const v = volumeMlToInput(d.volume_ml)
-                  setStartDrinkVolumeInput(v.amount)
-                  setStartDrinkVolumeUnit(v.unit)
-                }}
-                  placeholder="e.g. Red Horse"
-                  wrapperClassName="min-w-[140px] flex-1"
-                  className="rounded-xl bg-ink px-3 py-2 text-sm text-paper placeholder-paper-dim/60 outline-none ring-1 ring-smoke-light focus:ring-2 focus:ring-ember"
-                />
-                <VolumeInput
-                  idPrefix="start-drink-volume"
-                  label="Drink volume"
-                  amount={startDrinkVolumeInput}
-                  unit={startDrinkVolumeUnit}
-                  onAmountChange={setStartDrinkVolumeInput}
-                  onUnitChange={setStartDrinkVolumeUnit}
-                  className="shrink-0"
-                />
-              </div>
-              {startDrinkVolumeMissing && (
-                <p className="px-1 text-xs text-maroon-dim">
-                  Add a volume for {startDrinkName.trim()}, or clear the name to skip drink tracking.
-                </p>
-              )}
+            <div className="flex w-full max-w-md items-center gap-2.5 rounded-full bg-smoke py-1.5 pl-4 pr-1.5 ring-1 ring-smoke-light">
+              <GlassIcon className="h-4 w-4 shrink-0 text-paper-dim" />
+              <p className="min-w-0 flex-1 truncate text-sm text-paper-dim">No drink tracked</p>
               <button
-                type="submit"
-                disabled={!startDrinkName.trim() || startDrinkVolumeMissing}
-                className="w-full rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-on-ember transition active:scale-95 disabled:opacity-30"
+                type="button"
+                onClick={() => setAddingDrink(true)}
+                className="shrink-0 rounded-full bg-smoke-light px-3.5 py-1.5 text-sm font-semibold text-paper transition hover:text-ember active:scale-95"
               >
-                Start tracking
+                + Add drink
               </button>
-            </form>
+            </div>
+          )}
+
+          {/* app/session-screen-layout: the "Start tracking" form, moved
+              from inline into a sheet (same always-mounted fade + slide
+              convention as the Switch / Queue drink dialog below, so it
+              can animate out). Submitting closes it; the slim row above
+              then gives way to the "Now serving" panel. */}
+          {!currentDrink && (
+            <div
+              className={`fixed inset-0 z-20 flex items-end justify-center bg-ink/70 p-4 backdrop-blur-sm transition-opacity duration-300 ease-out sm:items-center ${
+                addingDrink ? 'opacity-100' : 'pointer-events-none opacity-0'
+              }`}
+              inert={!addingDrink}
+              onClick={() => setAddingDrink(false)}
+            >
+              <form
+                onSubmit={handleStartDrinkSubmit}
+                onClick={(e) => e.stopPropagation()}
+                className={`w-full max-w-md space-y-3 rounded-2xl bg-smoke p-5 ring-1 ring-smoke-light transition-all duration-300 ease-out ${
+                  addingDrink ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-6 scale-95 opacity-0 sm:translate-y-0'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-base font-semibold text-paper">Track a drink</h2>
+                  <button
+                    type="button"
+                    onClick={() => setAddingDrink(false)}
+                    className="rounded-full px-2 py-1 text-sm text-paper-dim transition hover:text-paper active:scale-95"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <p className="text-xs text-paper-dim">
+                  Forgot to add one at the start? Pours already logged this session are counted toward it.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <DrinkNameInput
+                    id="start-drink-name"
+                    value={startDrinkName}
+                    onChange={setStartDrinkName}
+                    onPick={(d) => {
+                    setStartDrinkName(d.name)
+                    const v = volumeMlToInput(d.volume_ml)
+                    setStartDrinkVolumeInput(v.amount)
+                    setStartDrinkVolumeUnit(v.unit)
+                  }}
+                    placeholder="e.g. Red Horse"
+                    wrapperClassName="min-w-[140px] flex-1"
+                    className="rounded-xl bg-ink px-3 py-2 text-sm text-paper placeholder-paper-dim/60 outline-none ring-1 ring-smoke-light focus:ring-2 focus:ring-ember"
+                  />
+                  <VolumeInput
+                    idPrefix="start-drink-volume"
+                    label="Drink volume"
+                    amount={startDrinkVolumeInput}
+                    unit={startDrinkVolumeUnit}
+                    onAmountChange={setStartDrinkVolumeInput}
+                    onUnitChange={setStartDrinkVolumeUnit}
+                    className="shrink-0"
+                  />
+                </div>
+                {startDrinkVolumeMissing && (
+                  <p className="px-1 text-xs text-maroon-dim">
+                    Add a volume for {startDrinkName.trim()}, or clear the name to skip drink tracking.
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={!startDrinkName.trim() || startDrinkVolumeMissing}
+                  className="w-full rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-on-ember transition active:scale-95 disabled:opacity-30"
+                >
+                  Start tracking
+                </button>
+              </form>
+            </div>
           )}
 
           {/* app/drink-queue (UX pass: dialog + animation): the "switch
@@ -1600,8 +1649,16 @@ export function ActiveSessionScreen({
           {/* app/drink-outcome: while a pour is waiting on its outcome, the
               outcome buttons take the place of Pour/Pass, so the round can't
               move on until someone says what happened to the drink. */}
+          {/* app/session-screen-layout: Pass/Pour (or Finished/Tapon while
+              a pour waits on its outcome) stick to the bottom of the
+              screen, so they're always in thumb reach however tall the
+              content above gets (drink panel, queue, house-rule notice).
+              Sticky, not fixed: once the page is scrolled down to the
+              session log, they settle back into place above it. The
+              gradient fades content out as it scrolls underneath. */}
+          <div className="sticky bottom-0 z-10 -mx-6 -mt-5 flex w-[calc(100%+3rem)] justify-center bg-linear-to-t from-ink from-75% to-transparent px-6 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {pendingPour ? (
-            <div className="w-full max-w-md space-y-3 rounded-2xl bg-smoke/60 p-4 ring-1 ring-smoke-light">
+            <div className="w-full max-w-md space-y-3 rounded-2xl bg-smoke p-4 shadow-lg shadow-ink/20 ring-1 ring-smoke-light">
               <div className="space-y-0.5 text-center">
                 <p className="font-display text-base font-semibold text-paper">
                   Did {pendingPour.participant.name} finish it?
@@ -1638,8 +1695,7 @@ export function ActiveSessionScreen({
               </div>
             </div>
           ) : (
-            <div className="w-full max-w-md space-y-3">
-            <div className="grid w-full grid-cols-2 gap-4">
+            <div className="grid w-full max-w-md grid-cols-2 gap-4">
               <button
                 type="button"
                 onClick={onPass}
@@ -1658,10 +1714,16 @@ export function ActiveSessionScreen({
                 {isPouring ? 'Pouring…' : 'Pour'}
               </button>
             </div>
-            {/* app/stand-in-drink: someone else drinks while it's still the
-                current person's turn. Quiet pills under Pass/Pour so the
-                ember accent stays on the main action. */}
-            <div className="flex justify-center gap-2">
+          )}
+          </div>
+
+          {/* app/stand-in-drink: someone else drinks while it's still the
+              current person's turn. Quiet pills under Pass/Pour so the
+              ember accent stays on the main action. Outside the sticky
+              bar on purpose: they're occasional, and keeping the bar to
+              just the two main buttons keeps it short. */}
+          {!pendingPour && (
+            <div className="-mt-5 flex justify-center gap-2">
               {[
                 ['salo', 'Drink for them'],
                 ['extra', 'Extra shot'],
@@ -1676,7 +1738,6 @@ export function ActiveSessionScreen({
                   {label}
                 </button>
               ))}
-            </div>
             </div>
           )}
 

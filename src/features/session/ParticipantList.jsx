@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { HistoryIcon } from '../../shared/components/HistoryIcon'
-import { PeopleIcon } from '../../shared/components/PeopleIcon'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { BluetoothIcon } from '../../shared/components/BluetoothIcon'
 import { GlassIcon } from '../../shared/components/GlassIcon'
-import { PaletteIcon } from '../../shared/components/PaletteIcon'
-import { DropletIcon } from '../../shared/components/DropletIcon'
+import { PumpCleanBanner } from '../pour/PumpCleanBanner'
+import { usePumpCleanReminder } from '../pour/pumpCleanReminder'
+import { AppMenuSheet } from './AppMenuSheet'
 import { getPeople } from '../storage/peopleQueries'
 import { VolumeInput } from '../../shared/components/VolumeInput'
 import { DrinkNameInput } from '../../shared/components/DrinkNameInput'
@@ -189,8 +189,14 @@ export function ParticipantList({
   onChangeMode,
   onCleanPump,
   canClean = false,
+  onResetData,
   dbReady = true,
 }) {
+  // app/app-menu: the grouped Menu sheet (History, People, Drinks, Clean
+  // pump, Theme).
+  const [menuOpen, setMenuOpen] = useState(false)
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+  const pumpReminder = usePumpCleanReminder()
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [duplicateError, setDuplicateError] = useState(null)
@@ -571,88 +577,71 @@ export function ParticipantList({
   return (
     <div className="min-h-screen bg-ink px-6 py-10 text-paper">
       <div className="mx-auto max-w-md space-y-8">
-        <header className="space-y-1 text-center">
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-paper">
-            Lasenggo
-          </h1>
-          <p className="text-sm text-paper-dim">
-            Add everyone joining this round before you start.
-          </p>
-          {/* app/session-mode: which mode this round will run in, picked on
-              the start screen; Change goes back to it. */}
-          {mode && onChangeMode && (
-            <div className="flex justify-center pt-1">
-              <span className="flex items-center gap-2 rounded-full bg-smoke px-3 py-1 text-xs text-paper-dim ring-1 ring-smoke-light">
-                {mode === 'hardware' ? 'Lasenggo 3000 connected' : 'Manual · no device'}
-                <button
-                  type="button"
-                  onClick={onChangeMode}
-                  className="font-semibold text-ember transition hover:text-paper"
-                >
-                  Change
-                </button>
-              </span>
-            </div>
-          )}
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={onViewHistory}
-              className="flex items-center gap-1.5 rounded-lg bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
-            >
-              <HistoryIcon />
-              Session history
-            </button>
-            {/* app/people-roster: the roster screen (rename/delete) - new
-                entries aren't added here, they're added organically by
-                typing a new name in "Who's joining" below. */}
-            <button
-              type="button"
-              onClick={onViewPeople}
-              className="flex items-center gap-1.5 rounded-lg bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
-            >
-              <PeopleIcon />
-              People
-            </button>
-            {/* app/saved-drinks: saved drinks list (rename/resize/remove);
-                drinks join it on their own when logged. */}
-            <button
-              type="button"
-              onClick={onViewDrinks}
-              className="flex items-center gap-1.5 rounded-lg bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
-            >
-              <GlassIcon />
-              Drinks
-            </button>
-            {/* app/custom-theme: appearance, accent presets, custom colors. */}
-            <button
-              type="button"
-              onClick={onViewTheme}
-              className="flex items-center gap-1.5 rounded-lg bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
-            >
-              <PaletteIcon />
-              Theme
-            </button>
-            {/* app/clean-pump: rinse the pump + hose with water. Only before
-                a session, never mid-round. Disabled without the device
-                (canClean is also true in dev builds, simulated). */}
-            {onCleanPump && (
+        {/* app/app-menu: compact top bar, one row whatever gets added.
+            Session history, People, Drinks, Clean pump and Theme all live
+            in the Menu sheet; the dot on Menu flags the pump reminder.
+            The pill next to it is the device mode (app/session-mode):
+            green Bluetooth when the Lasenggo 3000 is connected, neutral
+            glass for manual. Tapping it goes back to the mode picker. */}
+        <header className="flex items-center justify-between gap-3">
+          <h1 className="min-w-0 truncate font-display text-2xl font-semibold tracking-tight text-paper">Lasenggo</h1>
+          <div className="flex shrink-0 items-center gap-2">
+            {mode && onChangeMode && (
               <button
                 type="button"
-                onClick={onCleanPump}
-                disabled={!canClean}
-                title={canClean ? 'Rinse the pump and hose with water' : 'Connect the device to clean'}
-                className="flex items-center gap-1.5 rounded-lg bg-smoke px-3 py-1.5 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 disabled:opacity-40 disabled:hover:bg-smoke disabled:hover:text-paper-dim disabled:active:scale-100"
+                onClick={onChangeMode}
+                aria-label={
+                  mode === 'hardware'
+                    ? 'Mode: Lasenggo 3000 connected. Change mode'
+                    : 'Mode: manual, no device. Change mode'
+                }
+                title="Change mode"
+                className={`flex h-10 items-center gap-1.5 rounded-full pl-3 pr-2.5 text-sm font-semibold ring-1 transition active:scale-95 ${
+                  mode === 'hardware'
+                    ? 'bg-bamboo/12 text-bamboo ring-bamboo/35 hover:bg-bamboo/20'
+                    : 'bg-smoke text-paper-dim ring-smoke-light hover:bg-smoke-light hover:text-paper'
+                }`}
               >
-                <DropletIcon />
-                Clean pump
+                {mode === 'hardware' ? <BluetoothIcon className="h-4 w-4" /> : <GlassIcon className="h-4 w-4" />}
+                {mode === 'hardware' ? 'Connected' : 'Manual'}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 opacity-70" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label={pumpReminder ? 'Menu (pump needs cleaning)' : 'Menu'}
+              title="Menu"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full bg-smoke text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+              {pumpReminder && (
+                <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-ember ring-2 ring-ink" aria-hidden="true" />
+              )}
+            </button>
           </div>
-          {onCleanPump && !canClean && (
-            <p className="text-xs text-paper-dim/60">Connect the device to clean the pump.</p>
-          )}
         </header>
+
+        <AppMenuSheet
+          open={menuOpen}
+          onClose={closeMenu}
+          onViewHistory={onViewHistory}
+          onViewPeople={onViewPeople}
+          onViewDrinks={onViewDrinks}
+          onViewTheme={onViewTheme}
+          onCleanPump={onCleanPump}
+          canClean={canClean}
+          pumpNeedsCleaning={pumpReminder != null}
+          onResetData={onResetData}
+        />
+
+        {/* app/pump-clean-reminder: shown until a rinse finishes after a
+            session that poured with the device and skipped cleaning. */}
+        {onCleanPump && <PumpCleanBanner onCleanNow={onCleanPump} canClean={canClean} />}
 
         <section className="space-y-3 rounded-2xl bg-smoke/60 p-4 ring-1 ring-smoke-light">
           <div className="flex items-center justify-between">

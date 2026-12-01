@@ -81,3 +81,28 @@ export async function deleteSavedDrink(id) {
     }
   }
 }
+
+/** app/drinks-bulk-delete: removes several saved drinks at once, same
+ * rules as deleteSavedDrink (local delete + tombstone first, remote delete
+ * best-effort), with one Supabase call for the whole batch. Mirrors
+ * peopleQueries.deletePeople. */
+export async function deleteSavedDrinks(ids) {
+  if (!ids.length) return
+  const db = getDatabase()
+  const now = new Date().toISOString()
+  for (const id of ids) {
+    await db.run('DELETE FROM saved_drinks WHERE id = ?', [id], false)
+    await db.run(
+      'INSERT OR REPLACE INTO deleted_saved_drinks (id, deleted_at) VALUES (?, ?)',
+      [id, now],
+      false,
+    )
+  }
+  if (supabase) {
+    try {
+      await supabase.from('saved_drinks').delete().in('id', ids)
+    } catch (err) {
+      console.warn('Remote delete of saved drinks failed; local tombstones still prevent them coming back', err)
+    }
+  }
+}

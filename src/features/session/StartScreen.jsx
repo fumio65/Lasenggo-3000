@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { GlassIcon } from '../../shared/components/GlassIcon'
 import { cancelSearch, connectToDevice } from '../ble/connectDevice'
+import { PumpCleanBanner } from '../pour/PumpCleanBanner'
 
 // Six dots around the ring, starting at the top and going clockwise, in
 // the same 108-unit space as the app icon.
@@ -87,6 +88,10 @@ export function StartScreen({ onChooseManual, onConnected, onDeviceDisconnected 
           <h1 className="font-display text-3xl font-semibold tracking-tight">Lasenggo</h1>
           <p className="text-sm text-paper-dim">How are you pouring tonight?</p>
         </header>
+
+        {/* app/pump-clean-reminder: first thing seen on opening the app if
+            the last session skipped the rinse. */}
+        <PumpCleanBanner />
 
         <div className="flex flex-col items-center gap-4" data-state={visual}>
           <button

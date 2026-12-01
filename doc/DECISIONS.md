@@ -258,6 +258,10 @@ tap mid-round with no way back into that session afterward. A native dialog woul
 stopped the accident but broken the app's visual language (per the Night Market theme
 decision above) and didn't address the second real need surfaced during testing:
 checking Session History mid-round without wanting to end the round at all.
+**Superseded (2026-12-01, `app/end-session-sheet`)**: the in-header staged
+bar was replaced by an "End this session?" bottom sheet with one confirm —
+see the entry of that name at the end of this file. Still never a native
+`confirm()`, and History is still reachable mid-round without ending.
 
 ---
 
@@ -2462,4 +2466,257 @@ animation, so it could flicker; every pointer move set React state on
 the whole screen; and the one-character `⠿` handle was hard to hit. A
 library (dnd-kit) was the alternative, but the fix is ~150 lines in one
 component and keeps the bundle and the arrow-button FLIP as they were.
+
+## Session screen: Pass/Pour stay in reach, drink prompt in a sheet
+
+**Decision**: on the active session screen, Pass/Pour (or Finished /
+Tapon while a pour is waiting on its outcome) are `position: sticky` at
+the bottom of the turn column, over a short fade to the background, so
+they're on screen however tall the content above gets. Sticky rather
+than fixed so they settle back into place once the page is scrolled to
+the session log. "Drink for them" / "Extra shot" stay in the normal flow
+just below, to keep the pinned bar to the two main buttons. When no
+drink was entered at Start Session, the inline "Forgot to add a drink at
+the start?" form is replaced by a slim "No drink tracked · + Add drink"
+row that opens a "Track a drink" sheet (same always-mounted fade/slide
+as the Switch / Queue drink dialog); submitting closes it. The header is
+one style: a round icon-only Back button (it still unfolds into the
+End-session confirm), then Participants and History as matching
+36px-tall pills with icons, vertically centered; under 360px wide the
+pill labels collapse to icons.
+
+**Why**: reported by the user. The inline form was ~200px tall and pushed
+Pass/Pour below the fold, so every turn meant scrolling. The screen was
+already close to a phone's height without it (turn ring, timer, pour
+volume), so shrinking the prompt alone wouldn't stop it happening again
+with a long drink queue or the house-rule notice; pinning the main
+actions fixes the cause. The header mixed a rounded-full Back with
+rounded-lg pills, only one of the three had an icon, and it was
+top-aligned, so it looked misaligned and could wrap on narrow phones; an
+icon-only Back is the common mobile pattern and frees enough width for
+the other two at 360px.
+
+## End session: one-confirm bottom sheet
+
+**Decision**: the session screen's round Back button opens an "End this
+session?" bottom sheet (centered on wider screens), using the same
+always-mounted fade/slide as the app's other sheets. It shows the
+session name and its pour/pass counts so far, says everything is saved
+and can be resumed from Session history, and has two equal-size buttons:
+Keep going (focused) and End session (red fill). Tapping the backdrop or
+pressing Escape keeps going. One confirm, replacing the earlier
+Back → "End session?" → "End for good?" bar that unfolded inside the
+header.
+
+**Why**: the user found the old flow awkward. The bar was squeezed into
+the header next to the Participants/History pills with extra-small text
+and a plain-link destructive action, and it took three taps. Its "can't
+be undone" framing was also wrong: an ended session can be resumed from
+Session history (app/history-resume). The original reason for multiple
+stages was that a stray second tap in the same spot could end the round;
+with a sheet, End session is at the bottom of the screen, far from the
+Back button in the top-left corner, so one deliberate confirm is enough.
+
+## Pump clean reminder: only after real pours, and it persists
+
+**Decision**: the app keeps a "pump needs cleaning" flag (localStorage
+`lasenggo.pumpNeedsCleaning`, with when and after which session). The
+first pour made in device mode sets it (`startPour`, so it also holds if
+the app is closed mid-session); manual-mode pours never set it, since
+nothing goes through the pump (dev builds count them, matching the
+simulated Clean pump). Ending a session offers "Clean the pump before
+packing up?" only while the flag is set, so a session with no pours
+gets no offer. Choosing Later leaves a "Clean the pump first" card at
+the top of the start screen (says to connect first) and of Who's joining
+(with Clean now, disabled until the device is connected), naming the
+session and how long ago. A rinse that runs to the end clears it; one
+stopped early doesn't; "Already cleaned" dismisses it for someone who
+rinsed it by hand.
+
+**Why**: user-requested. Offering to clean after a session with no pours
+made no sense, and "Later" used to be forgotten entirely, so the hose
+could sit with drink in it until the next session. The reminder sits on
+the first screens of the next visit so it's seen before anyone starts
+pouring again. It reminds rather than blocks Start session: blocking
+would stop groups using manual mode, or someone who already rinsed the
+pump by hand.
+
+## Who's joining: compact top bar + grouped Menu sheet
+
+**Decision**: the Who's joining header is a one-row top bar: the
+Lasenggo title on the left; on the right a device-mode pill and a round
+Menu button. The mode pill is the whole control (no separate "Change"
+link): green with a Bluetooth glyph and "Connected" for the Lasenggo
+3000, neutral with a glass glyph and "Manual" otherwise, plus a small
+chevron; tapping it goes back to the mode picker. Everything that isn't
+about this round
+lives in a Menu bottom sheet, grouped as Records (Session history,
+People, Drinks), Device (Clean pump, only when the screen offers it) and
+App (Theme), one full-width row each with an icon, a one-line hint and a
+chevron. Clean pump's row says "Connect the device first" when it can't
+run, and shows a "Needs cleaning" tag while the pump reminder is on;
+the Menu button gets a small dot then too. The pump reminder card on
+this screen and the start screen became a single slim row ("Pump needs
+cleaning", which session and when, then two pill buttons on the right:
+a quiet "Already cleaned" with a check, shortened to "Cleaned" when it
+sits next to Clean now, and the accent Clean now). "Already cleaned"
+started as an underlined link inside the subtitle; the user found it
+cramped and off, so it became a real button. This supersedes the "button next to People / Drinks" placement
+in the custom-theme and clean-pump entries above.
+
+**Why**: user-reported. The header had grown to five pills (History,
+People, Drinks, Theme, Clean pump) that wrapped onto two rows, plus a
+"Connect the device…" note, and with the pump reminder card on top it
+pushed Who's joining, the reason for the screen, well down. A grouped
+menu scales: a new screen is one more row, not another pill. A first
+pass kept a History pill in the bar too; the user dropped it since
+History is already the Menu's first row. The first mode chip (tiny
+status dot + "Lasenggo 3000 connected" / "Manual · no device" + a
+"Change" link, under the title) read as cramped and unclear, so it
+became one tappable pill whose color and glyph say the mode at a glance.
+
+## People: Select mode for bulk remove
+
+**Decision**: the People screen has a Select button that switches the
+list into Select mode: rows become checkboxes, "Select all (N)" /
+"Deselect all" sits above the list, and a pinned red Remove bar at the
+bottom shows the count ("Remove everyone (N)" when all are picked).
+Remove always goes through the existing confirm dialog, which now takes
+a list. Deleting uses a new `deletePeople(ids)`: the same local delete
+and `deleted_people` tombstone as deletePerson, with a single Supabase
+delete for the batch. The single ✕ per row stays for one-off removals.
+
+Since `app/drinks-bulk-delete` the Drinks screen has the identical
+Select mode (with `deleteSavedDrinks(ids)`), so both tidy-up lists
+behave the same.
+
+**Why**: user-requested, to clear the whole roster without tapping ✕
+and confirming once per person. A mode (rather than a "Delete all"
+button always on screen) keeps a destructive action that has no undo
+two deliberate taps plus a confirm away, and also covers removing just
+a handful.
+
+## Pump reminder: ask before Start session / Resume
+
+**Decision**: while the pump-clean reminder is on, tapping Start session
+opens a "Clean the pump first" dialog naming the session and when:
+Clean now (rinse dialog; disabled without the device), "I already
+cleaned it" (clears the reminder and starts), and a quiet "Start
+anyway" (starts, reminder stays). Resuming a past session from History
+gets the same dialog, except when it's the very session that left drink
+in the pump: the reminder now stores that sessionId, and resuming it
+skips the dialog since it's the same drink. The reminder row's "Already
+cleaned" button now confirms first ("Already cleaned the pump?" Not yet
+/ Yes, it's clean). This changes "reminds rather than blocks" in the
+pump-clean-reminder entry above: it now interrupts Start, but still
+never locks anyone out.
+
+**Why**: user-requested. A reminder card is easy to scroll past, so
+the moment that matters (about to pour again) now asks directly.
+"Start anyway" stays because manual-mode groups may have no device to
+rinse with. "Already cleaned" was a one-tap dismiss of a safety
+reminder; a mis-tap meant pouring through a dirty hose with no warning
+at all, so it confirms. Reminders saved before this change have no
+sessionId, so resuming that session shows the dialog once; harmless.
+
+## People: a profile page per person
+
+**Decision**: tapping a person on the People screen opens a profile
+instead of an inline rename. It shows totals (sessions, drinks, ~mL,
+passes), the overall Light/Standard/Heavy mix, a drinks-per-session
+stacked bar chart, a per-drink breakdown, and the list of their
+sessions; any session opens in History, and Back returns to the
+profile (App keeps `openPersonId` and the session opened from it, and
+HistoryScreen accepts an `initialSessionId` whose Back exits History).
+Rename moved to a pencil next to the name on the profile; ✕ and Select
+mode stay on the list. Activity is matched only through
+`participants.person_id`; "drinks" are POUR events where they were the
+drinker (own turn, salo, extra, welcome), and mL uses the same
+approxMl per portion as the rest of the app.
+
+Chart choices: portion colors are the existing pour tokens so a bar
+reads like ParticipantStatBar; one stacked bar per session, oldest to
+newest, capped at the last 10 so bars stay tappable on a phone; only
+the scale's top value is labeled (no number on every bar); touch has no
+hover, so tapping a bar selects it and a readout above names the
+session with its counts and an Open button, the newest picked by
+default.
+
+Follow-up: bars (not a line) because sessions are separate, unevenly
+spaced events. The chart is hidden under 3 sessions (one or two bars
+repeat the totals), and a Drinks | mL switch sets bar height, since a
+count treats a Light and a Heavy pour the same. Every number on the
+page goes through `shared/formatNumber.js` (compact past 9,999, liters
+past 999 mL, exact value in title/aria-label) so fixed-width tiles
+scale to any size. A Report section turns the numbers into
+plain-language takeaways (average, trend, pace, favorite drink, usual
+portion, biggest session, pass and tapon rates, salo/extra both ways,
+welcome drinks, pause reasons), each row shown only when non-zero.
+The average row is labeled "Average per session" with the division
+underneath ("8 drinks over 4 sessions"), and Biggest session says "6 of
+their 8 drinks": the user read "Per session: 2" beside "Biggest
+session: 6" as a bug.
+Layout rule for the profile: no "…" truncation anywhere (the user
+couldn't read Pace); text wraps, the Report is grouped (How much / Turns &
+habits; Favorite drink and Usual portion later moved to the top of What
+they drink at the user's request). Portions and What they drink were then
+merged into one section (they repeated the same portion split): By size
+columns with the usual size tagged, then By drink, and long lists (drinks, sessions) show the
+first 5 / 10 with "Show all N" so the page scales with a lot of history.
+
+**Why**: user-requested ("see all the activity... graph drinks per
+session, total drinks, what it drinks and how many portion, and
+clicking that session would redirect to that session on the history").
+Not matching old rows by name: two people can share a name, and a
+wrong merge would show someone else's drinking on a profile.
+
+## Drinks: a profile page per drink, with "Who loves it"
+
+**Decision**: tapping a saved drink opens a profile built from the same
+parts as the person profile (now shared in `src/features/profile/`):
+totals, Who loves it, How it's poured (By size), a Report, the
+per-session chart and its sessions. "Who loves it" ranks everyone who
+had it by portion-weighted mL (Light ~15, Standard ~30, Heavy ~50), not
+by pour count, and shows each person's usual size; the user asked for
+"the most participants who loves it based on the portion". Roster
+people open their person profile, and Back retraces drink -> person ->
+session (App keeps `openDrinkId`, `historyFrom`, `personFrom`). Editing
+name / bottle size moved from the list into the profile.
+
+A saved drink has no id link to the per-session `drinks` log, so
+sessions are matched by name (case and surrounding spaces ignored) plus
+bottle size (NULL = NULL), the same identity saved_drinks uses. Bottles
+count served rows (not queued-and-never-poured ones).
+
+**Why**: same reasons as the person profile, from the drink's side:
+which drink goes fastest, who drinks it and how heavily. Ranking by
+mL rewards how much someone drank rather than how many small pours.
+Trade-off of name matching: renaming a saved drink stops matching
+sessions logged under the old name (they keep their own copy, per the
+saved-drinks rule); the edit form says so.
+
+## Reset all data: phone and online backup, never resurrected
+
+**Decision**: "Reset all data" (last row of the Menu's App group) erases
+sessions/history, people and saved drinks on the phone and deletes this
+device's rows in Supabase; it also clears the pump clean reminder, the
+theme (back to White + Ocean) and the unsaved Who's joining list. The
+user chose deleting the online backup too (a true fresh start) and
+those three extras. Confirmation: the dialog lists what goes with
+counts and the button only enables after typing RESET.
+
+Order: write a "remote reset pending" marker (localStorage, with the
+reset time) first, then wipe local tables, then try the Supabase
+delete. The delete only targets rows from before the reset time, and
+success is verified by counting what's left (RLS can turn a delete
+into a silent no-op). Until it succeeds, pull.js retries it before
+every pull and pulls nothing, because pulling would re-insert exactly
+what was erased.
+
+**Why**: the app's pull re-downloads anything Supabase has that the
+phone doesn't, so a phone-only wipe would quietly undo itself on the
+next History visit. Typing a word (not just a second tap) because this
+is the one action that can't be scoped or undone. Theme reset is
+included because the user asked for "all"; settings like it live in
+localStorage, outside the database.
 

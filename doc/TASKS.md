@@ -123,6 +123,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
   - Owner: _unassigned_ · Branch: `app/no-cup-alert`
 - [x] Confirm before ending a session (staged Back → confirm → final warning)
   - Owner: fumio65 · Branch: `design/night-market-theme` · Done: 2026-10-10
+  - Superseded 2026-12-01 by `app/end-session-sheet` (Back now opens an
+    "End this session?" bottom sheet with one confirm; see the Backlog
+    entry and DECISIONS.md). The notes below describe the original version.
   - Notes: "Back" used to call the exit handler directly — one stray tap mid-round and
     there was no way back into that session. Replaced with a three-stage confirm,
     entirely as an animated overlay (no native `confirm()` dialog): 'idle' (plain Back
@@ -1539,3 +1542,151 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       Notes: reported by the user as jerky and not smooth; root cause was
       reordering on every midpoint crossing (the row jumped a full row per
       swap). Committed at the user's go-ahead after their test pass.
+- [x] app/session-screen-layout: active session screen fixes. (1) The
+      "Forgot to add a drink at the start?" inline form (~200px) is now a
+      slim "No drink tracked · + Add drink" row that opens a "Track a
+      drink" sheet. (2) Pass/Pour, or Finished/Tapon while a pour waits,
+      stick to the bottom of the screen so they never need scrolling to.
+      (3) Header made consistent: round icon Back, Participants and
+      History as matching pills with icons, one centered row; labels
+      collapse to icons under 360px — see DECISIONS.md.
+      Notes: reported by the user (had to scroll to reach Pour/Pass when
+      no drink was entered; header buttons misaligned). Committed at the
+      user's go-ahead after their test pass.
+- [x] app/end-session-sheet: Back on the session screen opens an "End
+      this session?" bottom sheet (session name, pour/pass counts, "saved,
+      resume later from Session history", Keep going / red End session)
+      instead of the three-stage bar unfolding in the header. One confirm;
+      backdrop tap and Escape keep going — see DECISIONS.md.
+- [x] app/pump-clean-reminder: the end-of-session "Clean the pump?"
+      offer only appears if drink actually went through the pump (first
+      device pour marks it; manual pours never do). "Later" leaves a
+      "Clean the pump first" card on the start screen and on Who's
+      joining (with Clean now there) until a rinse runs to the end, or
+      "Already cleaned" dismisses it. Stored per phone in localStorage —
+      see DECISIONS.md.
+- [x] app/app-menu: Who's joining header rebuilt as a compact top bar
+      (Lasenggo on the left; a tappable device-mode pill — green
+      Bluetooth "Connected" / neutral glass "Manual" — and a round Menu
+      button on the right). History, People, Drinks, Clean pump and Theme
+      moved out of the wrapping row of five pills into a grouped Menu sheet
+      (Records / Device / App rows with icon, hint, chevron; Clean pump
+      shows "Connect the device first" or a "Needs cleaning" tag). Menu
+      button gets a dot while the pump reminder is on; the reminder card
+      itself is now a single slim row. Earlier entries that say "button
+      next to People / Drinks" now mean "row in the Menu sheet" — see
+      DECISIONS.md.
+- [x] app/mid-session-first-last-name (bug fix): the in-session Manage
+      participants sheet had one name box, so "Juan Delacruz" added
+      mid-session was saved as first name "Juan Delacruz", no last name,
+      and came back that way in Who's joining's First/Last fields. Its
+      add row and its inline rename now have separate First / Last name
+      fields, like Who's joining, and pass the split through to the
+      roster (findOrCreatePerson) and the in-memory participant.
+      Resuming a session from History also restores the split from the
+      roster entry when the name still matches. People already saved
+      with the full name in First name can be fixed on the People screen.
+- [x] app/people-bulk-delete: People screen gets a Select button. In
+      Select mode each row is a checkbox (tap the row), "Select all (N)" /
+      "Deselect all" sits above the list, and a red Remove bar is pinned
+      to the bottom ("Remove 3 people" / "Remove everyone (N)"). Remove
+      opens the same confirm dialog as the single ✕ (now list-aware:
+      names up to three, then "and N others"; "can't be undone"). New
+      `deletePeople(ids)` in peopleQueries.js: same local delete +
+      tombstone per person as deletePerson, one Supabase `.in('id', ...)`
+      delete for the batch — see DECISIONS.md.
+- [x] app/pump-clean-gate: while the pump reminder is on, Start session
+      first shows a "Clean the pump first" dialog (which session, when):
+      Clean now (opens the rinse; needs the device), I already cleaned it
+      (clears the reminder, starts), or Start anyway (starts, reminder
+      stays). Resuming from History gets the same dialog, except for the
+      session that left the drink in the pump (the reminder now stores
+      its sessionId), which resumes straight away. The reminder row's
+      "Already cleaned" now asks "Already cleaned the pump?" (Not yet /
+      Yes, it's clean) instead of clearing on one tap — see DECISIONS.md.
+- [x] app/drinks-bulk-delete: Drinks screen gets the same Select mode as
+      People (app/people-bulk-delete): checkbox rows showing name + size,
+      "Select all (N)" / "Deselect all", pinned red Remove bar ("Remove 2
+      drinks" / "Remove all drinks (N)"), same list-aware confirm dialog
+      as the single ✕. New `deleteSavedDrinks(ids)` in
+      savedDrinkQueries.js: local delete + tombstone per drink, one
+      Supabase `.in('id', ...)` delete — see DECISIONS.md.
+- [x] app/person-profile: tapping someone on the People screen opens
+      their profile (PersonDetail.jsx): Sessions / Drinks / ~Volume /
+      Passed totals, their Light/Standard/Heavy portion mix, a "Drinks
+      per session" stacked bar chart (last 10; tap a bar for its readout
+      + Open), "What they drink" (each drink + bottle size, pours, ~mL,
+      portion split, how many sessions), and every session they were in.
+      A session row or the chart's Open goes to that session in History;
+      Back from there returns to the profile. Rename moved into the
+      profile (pencil next to the name). Data: new read-only
+      `getPersonActivity(personId)` in personActivityQueries.js, linked
+      through participants.person_id — see DECISIONS.md.
+      Follow-up same day: numbers compact via new src/shared/formatNumber.js
+      (1,234 / 12.3K / 1.2M; volume 450 mL / 1.25 L / 125 L / 12.3K L;
+      exact value in the tile's title) so the stat tiles never cut off at
+      phone width; the chart only appears from 3 sessions and has a
+      Drinks | mL switch for bar height; new Report section (per session
+      average, Lately trend last 3 vs before, Pace between drinks,
+      Favorite drink, Usual portion, Biggest session → opens it, Passes %,
+      Thrown out %, Drank for others / Others drank for them, Welcome
+      drinks, Stepped out by reason; rows only appear when non-zero).
+      Second follow-up: nothing on the profile truncates with "…" any
+      more (Pace and long values were cut off). Report rows wrap (value
+      drops under the label when it doesn't fit, detail line wraps in
+      full) and are grouped How much / What they like / Turns & habits;
+      names, session titles, drink names and the chart readout wrap;
+      drinks served in a session are wrapping chips; What they drink
+      shows the top 5 and Sessions the latest 10, each with Show all N.
+      Third follow-up: Portions is now a table right under the totals
+      (Size with ~mL per pour, Drinks, Amount, Share; zero rows dimmed,
+      not hidden), and each session row shows its own Light / Standard /
+      Heavy counts and ~mL. Favorite drink and Usual portion moved out of the
+      Report into two highlight cards at the top of What they drink (the
+      Report keeps How much + Turns & habits).
+      Then Portions and What they drink were merged into one What they
+      drink section under the totals: Favorite drink card, By size (three
+      Light / Standard / Heavy columns with count, ~mL, share and pour
+      size, the most common tagged "Usual", replacing the Usual portion
+      card), and By drink (each drink's split, top 5 + Show all).
+- [x] app/drink-profile: tapping a drink on the Drinks screen opens its
+      profile (DrinkDetail.jsx), the drinks counterpart of the person
+      profile: Sessions / Drinks / ~Volume / Bottles; "Who loves it"
+      (everyone who's had it, ranked by portion-weighted mL so Heavy
+      counts more than Light; rank, ~mL, share, usual size, bar split by
+      portion, Top fan tag; roster people open their profile); How it's
+      poured (By size, usual tagged); Report (How much: average, Lately,
+      Pace, Biggest session; Bottles & crowd: bottles opened + drinks per
+      bottle + share of each bottle poured, drinkers, Top fan share,
+      thrown out, stand-in drinks, last served); the drinks-per-session
+      chart (3+ sessions, Drinks | mL); and its sessions (people and
+      bottles per session). Edit name/size moved into the profile.
+      Back walks the path in reverse (drink -> person -> session and
+      back). Shared building blocks moved to src/features/profile/
+      (profileFormat.js, ProfileParts.jsx), used by both profiles. Data:
+      new read-only getDrinkActivity(name, volumeMl) in
+      drinkActivityQueries.js, matching session drinks by name (case /
+      spaces ignored) + bottle size — see DECISIONS.md.
+- [x] app/reset-all-data: Menu -> App -> "Reset all data" (red row).
+      Dialog lists what goes with counts (sessions, people, saved drinks,
+      the online backup, pump reminder + theme + Who's joining list) and
+      only enables "Erase everything" after typing RESET. Wipes every
+      local table (incl. tombstones), clears the pump reminder, resets
+      the theme to White + Ocean, clears the in-memory Who's joining
+      list, and deletes this device's Supabase rows from before the
+      reset (events, drinks, participants, sessions, people,
+      saved_drinks; verified by counting what's left, since RLS can make
+      a delete a silent no-op). If the online delete can't happen now
+      (offline / not allowed), it stays pending in localStorage
+      (`lasenggo.remoteResetPending`) and pull.js retries it first and
+      pulls nothing until it succeeds, so erased data never comes back.
+      New: features/reset/ (resetAllData.js, ResetDataDialog.jsx),
+      storage/resetQueries.js, sync/remoteReset.js — see DECISIONS.md.
+      Found while building it (not fixed, pre-existing): deleting a single
+      session in History only deletes it locally, with no tombstone, so a
+      session that was already synced may be re-downloaded by the next
+      pull. Worth its own task.
+  - Batch note (app/end-session-sheet through app/reset-all-data): all
+    tested by the user in their own browser and committed together on
+    `app/session-screen-layout` on 2026-12-01 (they overlap in the same
+    files: App.jsx, ParticipantList.jsx, the People/Drinks screens).
