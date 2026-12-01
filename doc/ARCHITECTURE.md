@@ -99,9 +99,16 @@ people (
   id uuid primary key,
   name text,
   created_at timestamptz,
-  last_used_at timestamptz   -- bumped on every reuse; drives
+  last_used_at timestamptz,  -- bumped on every reuse; drives
                               -- most-recently-used ordering in the
                               -- autocomplete list
+  hidden_at timestamptz       -- app/hide-person: when the person was hidden
+                              -- from People and name suggestions; null =
+                              -- visible. Nothing is deleted: History leaves
+                              -- them out of past sessions' lists and logs
+                              -- (5 taps on the title shows them), drink
+                              -- totals still count their pours. Typing their
+                              -- name at session start unhides them.
 )
 
 -- One row per pour/pass/pause/resume event
@@ -112,6 +119,11 @@ events (
   type text,                 -- 'POUR' | 'PASS' | 'PAUSE' | 'RESUME' | 'TIMEOUT'
                                -- (TIMEOUT: turn timer ran out; note = '30s')
   volume text,                -- 'light' | 'standard' | 'heavy', POUR only, else null
+                               -- ('custom' allowed for rows logged while a
+                               -- Custom portion existed during app/custom-portions)
+  ml integer,                 -- POUR only: exact mL poured, from the glass's
+                               -- own portion size (app/custom-portions); null on
+                               -- older rows, read as 15/30/50 by volume
   note text,                  -- pause reason (Drunk/Went home/Run away/Emergency/
                                -- Other), PAUSE only, else null
   outcome text,               -- POUR only: 'finished' | 'partial' | 'tapon';

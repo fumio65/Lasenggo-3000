@@ -1,4 +1,3 @@
-import { POUR_VOLUMES } from '../pour/usePourVolume'
 import { compactNumber, compactVolumeText } from '../../shared/formatNumber'
 
 /**
@@ -13,10 +12,11 @@ export const PORTIONS = [
   { id: 'light', label: 'Light', color: 'bg-pour-light' },
   { id: 'standard', label: 'Standard', color: 'bg-ember' },
   { id: 'heavy', label: 'Heavy', color: 'bg-pour-heavy' },
+  // app/custom-portions: any mL picked on the spot.
+  { id: 'custom', label: 'Custom', color: 'bg-paper/60' },
 ]
 // Bars drawn top-down, heaviest on top, lightest on the baseline.
 export const STACK_TOP_DOWN = [...PORTIONS].reverse()
-export const ML_BY_PORTION = Object.fromEntries(POUR_VOLUMES.map((v) => [v.id, v.approxMl]))
 
 export const CHART_SESSIONS = 10
 // Fewer sessions than this and the chart says nothing the totals don't.
@@ -26,10 +26,13 @@ export const CHART_MIN_SESSIONS = 3
 export const SESSIONS_PREVIEW = 10
 export const LIST_PREVIEW = 5
 
-export const emptyPortions = () => ({ light: 0, standard: 0, heavy: 0 })
+export { emptyPortions } from '../pour/portions'
 
-export function mlForPortions(portions) {
-  return Object.entries(portions).reduce((sum, [id, n]) => sum + (ML_BY_PORTION[id] ?? 0) * n, 0)
+/** app/custom-portions: total of a per-portion mL object. Each pour's mL
+ * is its own (events.ml), so mL is summed per portion in SQL rather than
+ * worked out from a fixed size per portion. */
+export function sumMl(portionMl) {
+  return Object.values(portionMl ?? {}).reduce((sum, n) => sum + (n ?? 0), 0)
 }
 
 export function shortDate(iso) {

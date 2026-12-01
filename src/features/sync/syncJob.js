@@ -66,7 +66,7 @@ export async function runSync() {
  * signs in). */
 async function syncPeople(db, deviceId) {
   const result = await db.query(
-    'SELECT id, name, created_at, last_used_at FROM people WHERE synced = 0',
+    'SELECT id, name, created_at, last_used_at, hidden_at FROM people WHERE synced = 0',
   )
   const rows = result.values ?? []
   if (rows.length === 0) return 0
@@ -77,6 +77,7 @@ async function syncPeople(db, deviceId) {
     name: r.name,
     created_at: r.created_at,
     last_used_at: r.last_used_at,
+    hidden_at: r.hidden_at, // app/hide-person
   }))
 
   const { error } = await supabase.from('people').upsert(payload)
@@ -184,7 +185,7 @@ async function syncParticipants(db) {
 
 async function syncEvents(db) {
   const result = await db.query(
-    'SELECT id, session_id, participant_id, type, volume, note, outcome, left_ml, pour_kind, for_participant_id, timestamp FROM events WHERE synced = 0',
+    'SELECT id, session_id, participant_id, type, volume, ml, note, outcome, left_ml, pour_kind, for_participant_id, timestamp FROM events WHERE synced = 0',
   )
   const rows = result.values ?? []
   if (rows.length === 0) return 0
@@ -199,6 +200,7 @@ async function syncEvents(db) {
     participant_id: r.participant_id,
     type: r.type,
     volume: r.volume,
+    ml: r.ml, // app/custom-portions
     note: r.note,
     // app/drink-outcome: set after the POUR row is first logged, so the
     // same row can come through here twice (setPourOutcome resets synced);

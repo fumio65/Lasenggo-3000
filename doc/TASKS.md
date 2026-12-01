@@ -1506,6 +1506,18 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       skips the rest). Pour: turn stays put, sheet reopens for the next
       arrival. Pass: counts in stats, not the pass limit. Logged with
       pour_kind 'welcome' — see DECISIONS.md.
+- [x] backend/events-pour-kind-migration: applied the Supabase migration
+      the two entries above were waiting on (`events.pour_kind` text with
+      CHECK in ('salo', 'extra', 'welcome'), `events.for_participant_id`
+      uuid references participants(id)) on project lasenggo-3000.
+      Notes: the user saw the sync status stuck on "error" right after a
+      Reset all data. Cause: every push sent the two columns and Supabase
+      rejected the batch ("column events.pour_kind does not exist"); the
+      pull also asked for them, so it failed too. The reset wasn't the
+      cause. The user ran the SQL in the Supabase SQL Editor; verified by
+      the user: sync shows "done" after reload, and
+      `lasenggo.remoteResetPending` is null (the reset's online delete
+      went through).
 - [ ] app/clean-pump: "Clean pump" button on Who's joining (next to People/
       Drinks) and an offer right after ending a session; dialog with
       setup steps, 30s/60s timed rinse, countdown + Stop, Run again.
@@ -1690,3 +1702,46 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
     tested by the user in their own browser and committed together on
     `app/session-screen-layout` on 2026-12-01 (they overlap in the same
     files: App.jsx, ParticipantList.jsx, the People/Drinks screens).
+- [x] app/hide-person: People no longer deletes anyone, it hides them,
+      and every part of it is secret. Tap the "People" title 5 times
+      quickly to unlock: a Hide button on each row ("Hide X?" sheet),
+      Select (hide several), and a "Hidden (N)" section with Unhide and
+      their full profile (which shows a Hidden tag + Unhide). 5 more taps
+      or leaving the screen locks it again. A hidden person disappears
+      from name suggestions and from History: each past session leaves
+      their row and Activity log lines out (a stand-in pour for them reads
+      "for someone"), and 5 taps on the session title shows them until
+      the session is left. Drink totals (bottle poured / left) still count
+      their pours. A drink's profile leaves them out of Who loves it, Top
+      fan and the drinker count. Typing a hidden person's name in Who's
+      joining unhides them. New column people.hidden_at (local migration +
+      sync; Supabase column applied 2026-12-01) — see DECISIONS.md.
+      Notes: the user's ask was "delete a name without deleting the
+      evidence". Iterations with the user: visible Hide + Hidden section
+      -> both secret (long-press to hide, 5 taps to see hidden) -> long-
+      press dropped (an accidental one would give the secret away) -> in
+      History, "Hidden" label first, then hidden from view entirely.
+      Tested by the user in their own browser (npm run dev).
+- [x] app/custom-portions: glasses and portions set by the group.
+      "Glass & portion" on Who's joining and the session screen: a glass
+      row (opens the editor) and Light / Standard / Heavy showing that
+      glass's mL. The editor goes 1. Glass (3-column grid of Filipino glass
+      sizes drawn to scale: Shot glass 30, Tagay glass 45, Double shot 60,
+      Small baso 150, Baso 240, or Other to type one), 2. Portion: each
+      glass has its own Light / Standard / Heavy (e.g. Shot 10/20/30, Baso
+      80/150/210), editable per glass; a drawn cup (shot glass shape up to
+      75 mL, baso above) fills live with L / S / H level marks, drag inside
+      it or use the slider / mL field; over-the-brim warning. Settings and
+      the last pick are saved per phone (localStorage, cleared by Reset
+      all data). Every POUR now stores its exact mL (new events.ml, local
+      migration + sync; Supabase column + volume check applied 2026-12-01), and
+      every total (live stats, drink left, History, both profiles) sums
+      real mL; older pours keep their 15/30/50.
+      Notes: iterations with the user: first a 4th Custom portion and a
+      settings-only editor on the session screen -> also on Who's joining
+      -> Filipino glass names and a cup shape that follows the size ->
+      per-glass presets and an editor reordered glass-first -> glass grid
+      instead of an overflowing scroll row -> glass as a full-width row
+      instead of a small "Change" link -> Custom removed as redundant and
+      misleading (pours already logged as Custom still display). Tested by
+      the user in their own browser (npm run dev).

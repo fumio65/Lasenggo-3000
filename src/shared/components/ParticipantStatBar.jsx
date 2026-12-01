@@ -8,12 +8,14 @@ export const VOLUME_BY_ID = Object.fromEntries(POUR_VOLUMES.map((v) => [v.id, v]
 // gold → ember → deep red-orange) rather than 3 opacities of the same
 // orange — opacity steps on a dark background read as "faded", not as a
 // different amount, and were too hard to tell apart at a glance.
-export const VOLUME_COLOR = { light: 'bg-pour-light', standard: 'bg-ember', heavy: 'bg-pour-heavy' }
+// app/custom-portions: Custom pours get a neutral tone (the theme's text
+// color, faded), apart from the three accent-family presets.
+export const VOLUME_COLOR = { light: 'bg-pour-light', standard: 'bg-ember', heavy: 'bg-pour-heavy', custom: 'bg-paper/60' }
 export const PASS_COLOR = 'bg-smoke-light'
 // app/drink-outcome: tapon pours get their own segment/chip, in the app's
 // warning red (lighter variant so it reads apart from Heavy's red-orange).
 export const TAPON_COLOR = 'bg-maroon-dim'
-const NO_TAPON = { light: 0, standard: 0, heavy: 0 }
+const NO_TAPON = { light: 0, standard: 0, heavy: 0, custom: 0 }
 
 /**
  * One participant's pour/pass composition as a stacked bar — how many
@@ -43,7 +45,7 @@ export function ParticipantStatBar({ stat, maxActions, isCurrent = false, isPaus
   // shared across the roster).
   const [drinksExpanded, setDrinksExpanded] = useState(false)
 
-  const pourTotal = stat.byVolume.light + stat.byVolume.standard + stat.byVolume.heavy
+  const pourTotal = stat.byVolume.light + stat.byVolume.standard + stat.byVolume.heavy + (stat.byVolume.custom ?? 0)
   const actionTotal = pourTotal + stat.pass
   const widthPct =
     maxActions > 0 ? Math.max((actionTotal / maxActions) * 100, actionTotal > 0 ? 6 : 0) : 0
@@ -53,11 +55,13 @@ export function ParticipantStatBar({ stat, maxActions, isCurrent = false, isPaus
   // a glance instead of in a line of text. Every pour still counts toward
   // the bar's length; only its color changes.
   const taponByVolume = stat.outcome?.taponByVolume ?? NO_TAPON
-  const taponTotal = taponByVolume.light + taponByVolume.standard + taponByVolume.heavy
+  const taponTotal =
+    taponByVolume.light + taponByVolume.standard + taponByVolume.heavy + (taponByVolume.custom ?? 0)
   const keptByVolume = {
     light: stat.byVolume.light - taponByVolume.light,
     standard: stat.byVolume.standard - taponByVolume.standard,
     heavy: stat.byVolume.heavy - taponByVolume.heavy,
+    custom: (stat.byVolume.custom ?? 0) - (taponByVolume.custom ?? 0),
   }
 
   // Which volumes this participant actually poured (and didn't throw
@@ -282,7 +286,7 @@ export function ParticipantStatBar({ stat, maxActions, isCurrent = false, isPaus
  * duplicated or allowed to drift out of sync with the bar colors. */
 export function VolumeLegend() {
   return (
-    <div className="flex items-center gap-3 text-[11px] text-paper-dim/70">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-paper-dim/70">
       <span className="flex items-center gap-1">
         <span className="h-1.5 w-1.5 rounded-full bg-pour-heavy" /> Heavy
       </span>

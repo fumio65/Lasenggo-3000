@@ -2,6 +2,7 @@ import { deleteAllLocalData } from '../storage/resetQueries'
 import { deleteRemoteDataBefore, markRemoteResetPending } from '../sync/remoteReset'
 import { clearPumpNeedsCleaning } from '../pour/pumpCleanReminder'
 import { resetTheme } from '../theme/themeStore'
+import { resetPortions } from '../pour/portions'
 
 /**
  * app/reset-all-data: erases sessions/history, people, saved drinks, the
@@ -23,6 +24,7 @@ export async function resetAllData() {
   await deleteAllLocalData()
   clearPumpNeedsCleaning()
   resetTheme()
+  resetPortions() // app/custom-portions: the group's own portion sizes
   const remote = await deleteRemoteDataBefore(resetAt)
   return { remote: remote.ok ? 'deleted' : 'pending' }
 }

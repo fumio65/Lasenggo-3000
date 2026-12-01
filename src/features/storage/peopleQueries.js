@@ -12,11 +12,14 @@ import { supabase } from '../sync/supabaseClient'
  */
 
 /** All people, most recently used first — so autocomplete surfaces whoever
- * you've tagayed with most recently, not alphabetical order. */
+ * you've tagayed with most recently, not alphabetical order. Includes
+ * hidden people (app/hide-person, `hidden_at` set): the People screen
+ * lists them under "Hidden", and callers that only want visible people
+ * (name suggestions) filter on `hidden_at`. */
 export async function getPeople() {
   const db = getDatabase()
   const result = await db.query(
-    'SELECT id, name, first_name, last_name, last_used_at FROM people ORDER BY last_used_at DESC',
+    'SELECT id, name, first_name, last_name, last_used_at, hidden_at FROM people ORDER BY last_used_at DESC',
   )
   return result.values ?? []
 }
@@ -40,7 +43,13 @@ export async function findOrCreatePerson(firstName, lastName = '') {
   )
   const match = existing.values?.[0]
   if (match) {
-    await db.run('UPDATE people SET last_used_at = ? WHERE id = ?', [now, match.id], false)
+    // app/hide-person: typing a hidden person's name back in means they're
+    // drinking with the group again, so they come back out of Hidden.
+    await db.run(
+      'UPDATE people SET last_used_at = ?, synced = CASE WHEN hidden_at IS NULL THEN synced ELSE 0 END, hidden_at = NULL WHERE id = ?',
+      [now, match.id],
+      false,
+    )
     return match.id
   }
 
@@ -65,6 +74,23 @@ export async function renamePerson(personId, firstName, lastName = '') {
     [fullName, first, last || null, personId],
     false,
   )
+}
+
+/** app/hide-person: hides people from the People list and from name
+ * suggestions (or brings them back with hidden = false). Nothing else
+ * changes: their sessions, drinks, stats and profile all stay, which is
+ * the point; it replaces delete on the People screen so removing a name
+ * never destroys the record of what they drank. `synced = 0` so the
+ * change is pushed (syncPeople sends hidden_at). Returns the new
+ * hidden_at value. */
+export async function setPeopleHidden(personIds, hidden) {
+  const hiddenAt = hidden ? new Date().toISOString() : null
+  if (!personIds.length) return hiddenAt
+  const db = getDatabase()
+  for (const id of personIds) {
+    await db.run('UPDATE people SET hidden_at = ?, synced = 0 WHERE id = ?', [hiddenAt, id], false)
+  }
+  return hiddenAt
 }
 
 /** Removes someone from the roster. Past `participants` rows that reference

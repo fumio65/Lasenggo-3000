@@ -280,3 +280,33 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   again). Any new table holding user data must be added to
   `storage/resetQueries.js` and, if synced, `sync/remoteReset.js`.
   Updated `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.
+- 2026-12-01 — Supabase fix, same batched branch: the
+  `app/stand-in-drink` / `app/welcome-drink` migration (`events.pour_kind`,
+  `events.for_participant_id`) had never been applied, so every sync
+  failed ("sync: error"). The user applied it in the SQL Editor; logged in
+  `doc/TASKS.md` as backend/events-pour-kind-migration. Lesson: when a
+  feature adds a synced column, the Supabase migration must be applied
+  (and checked) before testing, or sync breaks for every row, not just
+  the new ones. A quick read-only check is a REST
+  `select=<column>&limit=0` on the table with the publishable key from
+  `.env`.
+- 2026-12-01 — New feature, same batched branch: `app/hide-person`
+  (People: hide instead of delete, all behind a secret 5-tap unlock on
+  the People title; hidden people are left out of name suggestions,
+  History session lists/logs and drink "Who loves it", but drink totals
+  still count them). New `people.hidden_at` (local + Supabase). Any new
+  screen that lists people by name should respect `hidden_at`. Updated
+  `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.
+- 2026-12-01 — Behavior change, same batched branch:
+  `app/custom-portions` (Light / Standard / Heavy are now per glass and
+  editable, Filipino glass picker with a drawn cup; every POUR stores its
+  exact mL in new `events.ml`). Any code that needs a pour's mL must use
+  `eventMl(e)` / `mlSql()` from `pour/portions.js`, never a fixed size per
+  portion. Also fixed: the pump-clean warning truncated on phones.
+  Updated `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.
+- 2026-12-01 — Supabase: applied migration `people_hidden_at_and_events_ml`
+  on `vpwlwpyzcgrrpyylmnlb` via the Supabase MCP server (the user signed it
+  in). Process note: Claude can now apply Supabase migrations itself when
+  the MCP server is signed in; inspect the tables/constraints first, apply
+  with `apply_migration`, then verify the columns through the REST API with
+  the publishable key. Still strictly this one project.

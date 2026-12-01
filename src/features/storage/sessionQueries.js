@@ -1,6 +1,6 @@
 import { getDatabase } from './db'
 import { recordSavedDrink } from './savedDrinkQueries'
-import { POUR_VOLUMES } from '../pour/usePourVolume'
+import { eventMl, mlSql } from '../pour/portions'
 
 /**
  * Read/write helpers for the schema set up in `app/sqlite-schema`.
@@ -72,11 +72,12 @@ export async function createSession(participants, name = '', drinkName = '', dri
  * `standIn` (app/stand-in-drink) is `{ kind: 'salo' | 'extra',
  * forParticipantId }` for a POUR drunk outside the drinker's own turn —
  * see db.js's migrateAddEventStandIn. Omitted for everything else. */
-export async function logEvent(sessionId, participantId, type, volume = null, note = null, drinkId = null, standIn = null) {
+export async function logEvent(sessionId, participantId, type, volume = null, note = null, drinkId = null, standIn = null, ml = null) {
   const db = getDatabase()
   const id = crypto.randomUUID()
+  // app/custom-portions: `ml` is the exact amount of a POUR; null otherwise.
   await db.run(
-    'INSERT INTO events (id, session_id, participant_id, type, volume, note, drink_id, pour_kind, for_participant_id, timestamp, synced) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+    'INSERT INTO events (id, session_id, participant_id, type, volume, note, drink_id, pour_kind, for_participant_id, ml, timestamp, synced) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
     [
       id,
       sessionId,
@@ -87,6 +88,7 @@ export async function logEvent(sessionId, participantId, type, volume = null, no
       drinkId,
       standIn?.kind ?? null,
       standIn?.forParticipantId ?? null,
+      ml,
       new Date().toISOString(),
     ],
     false,
@@ -141,15 +143,6 @@ export async function renameParticipant(participantId, name) {
   await db.run('UPDATE participants SET name = ? WHERE id = ?', [name, participantId], false)
 }
 
-/** Internal: maps a POUR event's `volume` id (usePourVolume's
- * light/standard/heavy) to its approximate mL, the same lookup
- * ActiveSessionScreen already does client-side for the live display —
- * kept in sync by importing POUR_VOLUMES from the same source of truth
- * rather than hardcoding the numbers twice. */
-function mlForPourVolume(volumeId) {
-  return POUR_VOLUMES.find((v) => v.id === volumeId)?.approxMl ?? 0
-}
-
 /** Internal: a drink's remaining volume right now — its declared
  * `volumeMl` minus every POUR event tagged with its id (app/drink-
  * switchback's `events.drink_id`), or null if no volume was declared.
@@ -160,10 +153,10 @@ function mlForPourVolume(volumeId) {
 async function getRemainingMl(drinkId, volumeMl) {
   if (volumeMl == null) return null
   const db = getDatabase()
-  const result = await db.query("SELECT volume FROM events WHERE drink_id = ? AND type = 'POUR'", [
+  const result = await db.query("SELECT volume, ml FROM events WHERE drink_id = ? AND type = 'POUR'", [
     drinkId,
   ])
-  const pouredMl = (result.values ?? []).reduce((sum, e) => sum + mlForPourVolume(e.volume), 0)
+  const pouredMl = (result.values ?? []).reduce((sum, e) => sum + eventMl(e), 0)
   return volumeMl - pouredMl
 }
 
@@ -417,11 +410,15 @@ export async function endSession(sessionId) {
 export async function getSessionEvents(sessionId) {
   const db = getDatabase()
   const result = await db.query(
-    `SELECT e.id, e.type, e.volume, e.note, e.drink_id, e.outcome, e.left_ml, e.timestamp, e.participant_id, p.name as participant_name, d.name as drink_name,
-       e.pour_kind, e.for_participant_id, f.name as for_participant_name
+    `SELECT e.id, e.type, e.volume, e.ml, e.note, e.drink_id, e.outcome, e.left_ml, e.timestamp, e.participant_id, p.name as participant_name, d.name as drink_name,
+       e.pour_kind, e.for_participant_id, f.name as for_participant_name,
+       pp.hidden_at IS NOT NULL as participant_hidden,
+       fp.hidden_at IS NOT NULL as for_participant_hidden
      FROM events e
      JOIN participants p ON p.id = e.participant_id
      LEFT JOIN participants f ON f.id = e.for_participant_id
+     LEFT JOIN people pp ON pp.id = p.person_id
+     LEFT JOIN people fp ON fp.id = f.person_id
      LEFT JOIN drinks d ON d.id = e.drink_id
      WHERE e.session_id = ?
      ORDER BY e.timestamp DESC`,
@@ -512,12 +509,16 @@ export async function getSessionDetail(sessionId) {
   const participantsResult = await db.query(
     `SELECT
        p.id, p.name,
+       MAX(pe.hidden_at) IS NOT NULL as hidden,
        SUM(CASE WHEN e.type = 'POUR' THEN 1 ELSE 0 END) as pour_count,
        SUM(CASE WHEN e.type = 'PASS' THEN 1 ELSE 0 END) as pass_count,
        SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'light' THEN 1 ELSE 0 END) as light_count,
        SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'standard' THEN 1 ELSE 0 END) as standard_count,
-       SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'heavy' THEN 1 ELSE 0 END) as heavy_count
+       SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'heavy' THEN 1 ELSE 0 END) as heavy_count,
+       SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'custom' THEN 1 ELSE 0 END) as custom_count,
+       SUM(CASE WHEN e.type = 'POUR' THEN ${mlSql('e')} ELSE 0 END) as total_ml
      FROM participants p
+     LEFT JOIN people pe ON pe.id = p.person_id
      LEFT JOIN events e ON e.participant_id = p.id
      WHERE p.session_id = ?
      GROUP BY p.id

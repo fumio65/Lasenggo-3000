@@ -19,6 +19,7 @@ const TAG_STYLES = {
   light: 'bg-pour-light/15 text-pour-light ring-pour-light/40',
   standard: 'bg-ember/15 text-ember ring-ember/40',
   heavy: 'bg-pour-heavy/20 text-pour-heavy ring-pour-heavy/40',
+  custom: 'bg-paper/10 text-paper ring-paper/30',
   tapon: 'bg-maroon/20 text-maroon-dim ring-maroon/40',
   pass: 'bg-smoke-light/60 text-paper-dim ring-smoke-light',
   timeout: 'bg-maroon/20 text-maroon-dim ring-maroon/40',
@@ -28,6 +29,7 @@ const DOT_STYLES = {
   light: 'bg-pour-light',
   standard: 'bg-ember',
   heavy: 'bg-pour-heavy',
+  custom: 'bg-paper/60',
   tapon: 'bg-maroon-dim',
   pass: 'bg-paper-dim/50',
   timeout: 'bg-maroon-dim',
@@ -40,6 +42,8 @@ function tagFor(event) {
   if (event.type !== 'POUR') return null
   if (event.outcome === 'tapon') return { key: 'tapon', label: 'Tapon' }
   const volume = VOLUME_BY_ID[event.volume]
+  // app/custom-portions: a Custom pour's tag says its mL instead.
+  if (volume?.id === 'custom') return { key: 'custom', label: event.ml != null ? `${event.ml} mL` : 'Custom' }
   return volume ? { key: volume.id, label: volume.label } : null
 }
 

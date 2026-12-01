@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { EditIcon } from '../../shared/components/EditIcon'
+import { EyeIcon, EyeOffIcon } from '../../shared/components/EyeOffIcon'
 import { GlassIcon } from '../../shared/components/GlassIcon'
 import { getPersonActivity } from '../storage/personActivityQueries'
 import { formatVolumeMl } from '../pour/volumeUnits'
@@ -43,7 +44,7 @@ function initials(name) {
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
 }
 
-export function PersonDetail({ person, backLabel = 'People', onBack, onRename, onOpenSession }) {
+export function PersonDetail({ person, backLabel = 'People', onBack, onRename, onSetHidden, onOpenSession }) {
   const [activity, setActivity] = useState(null)
   const [error, setError] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -146,6 +147,24 @@ export function PersonDetail({ person, backLabel = 'People', onBack, onRename, o
                   className="shrink-0 rounded-full p-1.5 text-paper-dim transition hover:bg-smoke hover:text-paper active:scale-95"
                 >
                   <EditIcon className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+            {/* app/hide-person: a hidden person's profile (reachable only
+                from the secret Hidden section) still opens in full; this
+                line says so and brings them back. No Hide button here on
+                purpose: hiding is behind the People list's secret unlock. */}
+            {!editing && person.hidden_at && onSetHidden && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="flex items-center gap-1 rounded-full bg-smoke px-2 py-0.5 text-xs font-medium text-paper-dim ring-1 ring-smoke-light">
+                  <EyeOffIcon className="h-3 w-3" /> Hidden
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onSetHidden(false)}
+                  className="flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-ember transition hover:bg-ember/10 active:scale-95"
+                >
+                  <EyeIcon className="h-3 w-3" /> Unhide
                 </button>
               </div>
             )}
@@ -320,7 +339,7 @@ function WhatTheyDrink({ drinks, totals }) {
         </div>
       )}
 
-      <SizeBreakdown portions={totals.portions} total={total} tapon={totals.tapon} />
+      <SizeBreakdown portions={totals.portions} portionMl={totals.portionMl} total={total} tapon={totals.tapon} />
 
       <div className="space-y-2.5">
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-paper-dim">By drink</h3>

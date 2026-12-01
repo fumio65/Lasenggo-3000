@@ -74,7 +74,7 @@ export async function pullSessions() {
       supabase.from('participants').select('id, session_id, name, person_id').in('session_id', missingIds),
       supabase
         .from('events')
-        .select('id, session_id, participant_id, type, volume, note, outcome, left_ml, pour_kind, for_participant_id, timestamp')
+        .select('id, session_id, participant_id, type, volume, ml, note, outcome, left_ml, pour_kind, for_participant_id, timestamp')
         .in('session_id', missingIds),
       // app/drink-tracking: pulled alongside participants/events for the
       // same missing sessions — same "only ever filling in what's not
@@ -99,8 +99,8 @@ export async function pullSessions() {
       })),
       ...(remoteEvents ?? []).map((e) => ({
         statement:
-          'INSERT OR IGNORE INTO events (id, session_id, participant_id, type, volume, note, outcome, left_ml, pour_kind, for_participant_id, timestamp, synced) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
-        values: [e.id, e.session_id, e.participant_id, e.type, e.volume, e.note, e.outcome, e.left_ml, e.pour_kind, e.for_participant_id, e.timestamp],
+          'INSERT OR IGNORE INTO events (id, session_id, participant_id, type, volume, ml, note, outcome, left_ml, pour_kind, for_participant_id, timestamp, synced) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
+        values: [e.id, e.session_id, e.participant_id, e.type, e.volume, e.ml, e.note, e.outcome, e.left_ml, e.pour_kind, e.for_participant_id, e.timestamp],
       })),
       ...(remoteDrinks ?? []).map((d) => ({
         statement:
@@ -160,7 +160,7 @@ async function pullSavedDrinks(db, deviceId) {
 async function pullPeople(db, deviceId) {
   const { data: remotePeople, error } = await supabase
     .from('people')
-    .select('id, name, created_at, last_used_at')
+    .select('id, name, created_at, last_used_at, hidden_at')
     .eq('device_id', deviceId)
   if (error) throw error
   if (!remotePeople || remotePeople.length === 0) return 0
@@ -180,8 +180,8 @@ async function pullPeople(db, deviceId) {
   await db.executeSet(
     missing.map((p) => ({
       statement:
-        'INSERT OR IGNORE INTO people (id, device_id, name, created_at, last_used_at, synced) VALUES (?, ?, ?, ?, ?, 1)',
-      values: [p.id, deviceId, p.name, p.created_at, p.last_used_at],
+        'INSERT OR IGNORE INTO people (id, device_id, name, created_at, last_used_at, hidden_at, synced) VALUES (?, ?, ?, ?, ?, ?, 1)',
+      values: [p.id, deviceId, p.name, p.created_at, p.last_used_at, p.hidden_at],
     })),
     false,
   )

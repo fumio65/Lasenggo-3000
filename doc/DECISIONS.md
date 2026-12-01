@@ -2720,3 +2720,54 @@ is the one action that can't be scoped or undone. Theme reset is
 included because the user asked for "all"; settings like it live in
 localStorage, outside the database.
 
+## Hide a person instead of deleting them (secret, evidence kept)
+
+**Decision**: the People screen hides people instead of deleting them.
+Nothing about it shows unless unlocked: 5 quick taps on the "People"
+title reveal a Hide button per row, Select (hide several) and the
+Hidden list with Unhide; it locks again on leaving the screen. A hidden
+person is left out of name suggestions, out of every past session's
+participant list and Activity log in History (5 taps on the session
+title shows them), and out of a drink's Who loves it / Top fan. Their
+pours still count in the drink's own totals and bottle amounts, so no
+number changes. Typing their name at session start unhides them.
+Stored as people.hidden_at (synced).
+
+**Why**: user request: remove a name without "deleting the evidence".
+Delete destroyed the profile; hide keeps every record. Secret because
+the user found a visible Hide "too obvious"; a long-press was tried and
+dropped since an accidental one would reveal it, so the single 5-tap
+unlock guards everything. Hidden rather than labeled "Hidden" in History
+at the user's request; drink totals keep counting them so bottle math
+stays right. Trade-off: shares in Who loves it can add up to less than
+100% while someone is hidden.
+
+Supabase for app/hide-person (applied 2026-12-01 as migration
+`people_hidden_at_and_events_ml`): `alter table public.people add column if not exists hidden_at timestamptz;`
+
+## Portions per glass, every pour stores its mL
+
+**Decision**: portions are set per glass. The group picks a glass
+(Filipino sizes: Shot glass 30 mL, Tagay glass 45, Double shot 60, Small
+baso 150, Baso 240, or any typed size) and each glass has its own Light /
+Standard / Heavy, editable and remembered per glass on the phone. Each
+POUR row stores the exact mL it poured (`events.ml`); every total sums
+those, and rows from before keep their old fixed 15/30/50. The editor is
+glass first, then portion, with a drawn cup (its shape follows the size)
+that fills live and can be dragged. No "Custom" portion.
+
+**Why**: user request: every group has its own idea of a Standard, and
+a portion only means something against the glass it goes in (20 mL is a
+lot in a shot glass, nothing in a baso). Storing mL per pour, not just
+the portion name, keeps history correct when a group changes its sizes
+later. Custom was built first and removed at the user's request as
+redundant with editable presets and confusing on the main screen.
+
+Supabase (applied 2026-12-01 as migration `people_hidden_at_and_events_ml`;
+there was no earlier volume check to drop):
+```sql
+alter table public.events add column if not exists ml integer;
+alter table public.events add constraint events_ml_check check (ml is null or ml > 0);
+alter table public.events add constraint events_volume_check
+  check (volume is null or volume in ('light', 'standard', 'heavy', 'custom'));
+```

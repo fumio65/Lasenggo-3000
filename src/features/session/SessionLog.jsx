@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { ParticipantStatBar, VolumeLegend, VOLUME_BY_ID } from '../../shared/components/ParticipantStatBar'
+import { ParticipantStatBar, VolumeLegend } from '../../shared/components/ParticipantStatBar'
 import { ScrollFadeBox } from '../../shared/components/ScrollFadeBox'
 import { ActivityFeed, mergeTimeouts } from '../../shared/components/ActivityFeed'
 import { formatVolumeMl } from '../pour/volumeUnits'
 import { summarizeOutcomes } from '../pour/drinkOutcome'
+import { eventMl } from '../pour/portions'
 
 /** Builds the per-participant breakdown ParticipantStatBar renders: a pour
  * count per volume id, a pass count, and a total-mL estimate (count ×
@@ -19,7 +20,7 @@ function buildStats(participants, events) {
         name: p.name,
         pass: 0,
         totalMl: 0,
-        byVolume: { light: 0, standard: 0, heavy: 0 },
+        byVolume: { light: 0, standard: 0, heavy: 0, custom: 0 },
         // app/drink-session-log (fix: switching drinks lumped everyone's
         // mL into one combined total, with no way to tell how much came
         // from the drink before a switch vs. the one after): a running
@@ -44,7 +45,7 @@ function buildStats(participants, events) {
       row.pass += 1
     } else if (event.type === 'POUR' && row.byVolume[event.volume] !== undefined) {
       row.byVolume[event.volume] += 1
-      const ml = VOLUME_BY_ID[event.volume]?.approxMl ?? 0
+      const ml = eventMl(event)
       row.totalMl += ml
       if (event.drink_name) {
         // app/drink-session-log (pour-size per drink): each drink's
@@ -56,7 +57,7 @@ function buildStats(participants, events) {
           row.drinkTotalsByName[event.drink_name] ??
           (row.drinkTotalsByName[event.drink_name] = {
             ml: 0,
-            byVolume: { light: 0, standard: 0, heavy: 0 },
+            byVolume: { light: 0, standard: 0, heavy: 0, custom: 0 },
           })
         bucket.ml += ml
         bucket.byVolume[event.volume] += 1
@@ -114,7 +115,7 @@ export function SessionLog({ events, participants, currentParticipantId, pausedI
   }, [participants, events, currentParticipantId])
   const maxActions = Math.max(
     1,
-    ...stats.map((s) => s.byVolume.light + s.byVolume.standard + s.byVolume.heavy + s.pass),
+    ...stats.map((s) => s.byVolume.light + s.byVolume.standard + s.byVolume.heavy + s.byVolume.custom + s.pass),
   )
   // Merge timeouts into their turn's row before capping, so the cap counts
   // turns rather than spending a slot on a separate "ran out of time" row.

@@ -8,7 +8,6 @@ import { compactNumber, compactVolume, formatFull } from '../../shared/formatNum
 import {
   CHART_MIN_SESSIONS,
   LIST_PREVIEW,
-  ML_BY_PORTION,
   PORTIONS,
   approxVolume,
   longDate,
@@ -217,7 +216,7 @@ export function DrinkDetail({ drink, onBack, onSave, onOpenSession, onOpenPerson
                     {plural(totals.pours, 'drink')} · {approxVolume(totals.ml)}
                   </span>
                 </div>
-                <SizeBreakdown portions={totals.portions} total={totals.pours} tapon={totals.tapon} />
+                <SizeBreakdown portions={totals.portions} portionMl={totals.portionMl} total={totals.pours} tapon={totals.tapon} />
               </section>
             )}
 
@@ -296,7 +295,7 @@ function WhoLovesIt({ drinkers, totalMl, onOpenPerson }) {
                 <span className="block h-1.5 overflow-hidden rounded-full bg-ink/60">
                   <span className="flex h-full gap-0.5" style={{ width: `${Math.max((d.ml / topMl) * 100, 3)}%` }}>
                     {PORTIONS.filter((p) => d.portions[p.id] > 0).map((p) => (
-                      <span key={p.id} className={p.color} style={{ flexGrow: d.portions[p.id] * ML_BY_PORTION[p.id] }} />
+                      <span key={p.id} className={p.color} style={{ flexGrow: d.portionMl[p.id] }} />
                     ))}
                   </span>
                 </span>

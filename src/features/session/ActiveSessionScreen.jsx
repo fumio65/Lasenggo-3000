@@ -4,7 +4,8 @@ import { useTurnTimer } from './useTurnTimer'
 import { TurnRing } from './TurnRing'
 import { SessionLog } from './SessionLog'
 import { ParticipantManagerSheet } from './ParticipantManagerSheet'
-import { usePourVolume, POUR_VOLUMES } from '../pour/usePourVolume'
+import { usePourVolume } from '../pour/usePourVolume'
+import { eventMl } from '../pour/portions'
 import { BackIcon } from '../../shared/components/BackIcon'
 import { HistoryIcon } from '../../shared/components/HistoryIcon'
 import { PeopleIcon } from '../../shared/components/PeopleIcon'
@@ -36,7 +37,7 @@ import { findOrCreatePerson } from '../storage/peopleQueries'
 import { VolumeInput } from '../../shared/components/VolumeInput'
 import { parseVolumeToMl, volumeMlToInput } from '../pour/volumeUnits'
 import { DrinkNameInput } from '../../shared/components/DrinkNameInput'
-import { approxMlForVolume, leftMlFor } from '../pour/drinkOutcome'
+import { leftMlFor } from '../pour/drinkOutcome'
 
 /**
  * Active session screen.
@@ -186,7 +187,7 @@ export function ActiveSessionScreen({
     if (!drink || drink.volume_ml == null) return null
     const pouredMl = events
       .filter((e) => e.type === 'POUR' && e.drink_id === drink.id)
-      .reduce((sum, e) => sum + (POUR_VOLUMES.find((v) => v.id === e.volume)?.approxMl ?? 0), 0)
+      .reduce((sum, e) => sum + eventMl(e), 0)
     return drink.volume_ml - pouredMl
   }
 
@@ -624,9 +625,14 @@ export function ActiveSessionScreen({
   // onEvent below rather than a dependency, so this callback doesn't need
   // to be recreated (and passed back into useTurnManager) every time the
   // selector changes.
-  const { volumeId, setVolumeId } = usePourVolume()
+  const { volumeId, setVolumeId, ml: pourMl, settings: portionSettings, updateSettings: setPortionSettings } =
+    usePourVolume('drink')
   const volumeIdRef = useRef(volumeId)
   volumeIdRef.current = volumeId
+  // app/custom-portions: the exact mL of the selected portion, logged on
+  // the POUR row (events.ml) so the group's own sizes are what's counted.
+  const pourMlRef = useRef(pourMl)
+  pourMlRef.current = pourMl
 
   // app/drink-switchback: which drink a POUR should be tagged against —
   // read via a ref inside onEvent for the same reason volumeIdRef is
@@ -652,7 +658,8 @@ export function ActiveSessionScreen({
     onEvent: (type, participant, standIn = null) => {
       const volume = type === 'POUR' ? volumeIdRef.current : null
       const drinkId = type === 'POUR' ? currentDrinkIdRef.current : null
-      logEvent(sessionId, participant.id, type, volume, null, drinkId, standIn)
+      const ml = type === 'POUR' ? pourMlRef.current : null
+      logEvent(sessionId, participant.id, type, volume, null, drinkId, standIn, ml)
         .then((eventId) => {
           setLastEvent({ id: eventId, type, participant })
           if (type === 'POUR') {
@@ -774,6 +781,7 @@ export function ActiveSessionScreen({
         key,
         eventId: null,
         volumeId: volumeIdRef.current,
+        ml: pourMlRef.current,
         drinkName: currentDrink?.name ?? null,
       })
       if (kind) onStandInPour(pourer, kind)
@@ -801,7 +809,7 @@ export function ActiveSessionScreen({
   // and advancing again would skip the next person.
   function handleOutcome(outcome) {
     if (!pendingPour?.eventId) return
-    const pouredMl = approxMlForVolume(pendingPour.volumeId)
+    const pouredMl = pendingPour.ml
     setPourOutcome(pendingPour.eventId, outcome, leftMlFor(outcome, pouredMl))
       .then(refreshEvents)
       .catch((err) => console.error('Failed to save drink outcome', err))
@@ -1637,8 +1645,14 @@ export function ActiveSessionScreen({
           )}
 
           <div className="w-full max-w-md space-y-2">
-            <p className="text-center text-xs text-paper-dim">Pour volume</p>
-            <PourVolumeSelector volumeId={volumeId} onChange={setVolumeId} />
+            <p className="text-center text-xs text-paper-dim">Glass &amp; portion</p>
+            <PourVolumeSelector
+              volumeId={volumeId}
+              onChange={setVolumeId}
+              settings={portionSettings}
+              onChangeSettings={setPortionSettings}
+              kind="drink"
+            />
           </div>
 
           {/* app/simulate-pour: Pour is now a real action too (simulated,
@@ -1664,7 +1678,7 @@ export function ActiveSessionScreen({
                   Did {pendingPour.participant.name} finish it?
                 </p>
                 <p className="text-xs text-paper-dim">
-                  ~{approxMlForVolume(pendingPour.volumeId)} mL
+                  {pendingPour.ml} mL
                   {pendingPour.drinkName ? ` of ${pendingPour.drinkName}` : ''}
                   {pendingPour.kind === 'salo' && ` · for ${pendingPour.forParticipant.name}`}
                   {pendingPour.kind === 'extra' && ` · extra shot, then back to ${pendingPour.forParticipant.name}`}
@@ -1847,8 +1861,8 @@ export function ActiveSessionScreen({
               Mark this drink as tapon?
             </h2>
             <p className="text-sm text-paper-dim">
-              <span className="text-paper">{pendingPour.participant.name}</span>'s ~
-              {approxMlForVolume(pendingPour.volumeId)} mL
+              <span className="text-paper">{pendingPour.participant.name}</span>'s{' '}
+              {pendingPour.ml} mL
               {pendingPour.drinkName ? ` of ${pendingPour.drinkName}` : ''} will be logged as
               thrown out, not drunk. It shows up in their stats and in History.
             </p>
