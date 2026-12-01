@@ -1745,3 +1745,16 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       instead of a small "Change" link -> Custom removed as redundant and
       misleading (pours already logged as Custom still display). Tested by
       the user in their own browser (npm run dev).
+- [x] app/volume-input-polish: the drink size field (mL / L) is one
+      field now instead of a narrow number box next to a separate toggle:
+      the number and an inset mL | L pill share one ring (lights up on
+      focus), with bigger tap targets and a short placeholder (750 / 1).
+      Shared VolumeInput, so every drink-size field gets it (Session
+      settings, mid-session drink sheets, queued / now-serving edit,
+      Drink profile edit); new optional `widthClass` prop. Session
+      settings' Drink section: the name gets its own full-width row so a
+      long drink name stays readable, with a labelled "Bottle size" row
+      underneath (it used to wrap onto a stray line on phones, unlabelled).
+      Notes: first tried name + size on one row; the user pointed out a
+      long name got cut off, so they were stacked. Tested by the user in
+      their own browser (npm run dev).

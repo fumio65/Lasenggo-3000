@@ -310,3 +310,8 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   the MCP server is signed in; inspect the tables/constraints first, apply
   with `apply_migration`, then verify the columns through the REST API with
   the publishable key. Still strictly this one project.
+- 2026-12-01 — UI fix, same batched branch: `app/volume-input-polish`
+  (VolumeInput is a single field with an inset mL | L pill; Session
+  settings stacks Drink name full width over Bottle size). Any new
+  drink-size field should use VolumeInput (size it with `widthClass`).
+  Updated `doc/TASKS.md`; no schema change.
