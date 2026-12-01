@@ -2742,7 +2742,8 @@ at the user's request; drink totals keep counting them so bottle math
 stays right. Trade-off: shares in Who loves it can add up to less than
 100% while someone is hidden.
 
-Supabase for app/hide-person: `alter table public.people add column if not exists hidden_at timestamptz;`
+Supabase for app/hide-person (applied 2026-12-01 as migration
+`people_hidden_at_and_events_ml`): `alter table public.people add column if not exists hidden_at timestamptz;`
 
 ## Portions per glass, every pour stores its mL
 
@@ -2762,16 +2763,11 @@ the portion name, keeps history correct when a group changes its sizes
 later. Custom was built first and removed at the user's request as
 redundant with editable presets and confusing on the main screen.
 
-Supabase:
+Supabase (applied 2026-12-01 as migration `people_hidden_at_and_events_ml`;
+there was no earlier volume check to drop):
 ```sql
 alter table public.events add column if not exists ml integer;
--- allow the portion ids (drops any older light/standard/heavy-only rule)
-do $$ declare c text; begin
-  for c in select conname from pg_constraint
-           where conrelid = 'public.events'::regclass and contype = 'c'
-             and pg_get_constraintdef(oid) ilike '%volume%'
-  loop execute format('alter table public.events drop constraint %I', c); end loop;
-end $$;
+alter table public.events add constraint events_ml_check check (ml is null or ml > 0);
 alter table public.events add constraint events_volume_check
   check (volume is null or volume in ('light', 'standard', 'heavy', 'custom'));
 ```

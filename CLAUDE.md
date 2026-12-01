@@ -304,3 +304,9 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   `eventMl(e)` / `mlSql()` from `pour/portions.js`, never a fixed size per
   portion. Also fixed: the pump-clean warning truncated on phones.
   Updated `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.
+- 2026-12-01 — Supabase: applied migration `people_hidden_at_and_events_ml`
+  on `vpwlwpyzcgrrpyylmnlb` via the Supabase MCP server (the user signed it
+  in). Process note: Claude can now apply Supabase migrations itself when
+  the MCP server is signed in; inspect the tables/constraints first, apply
+  with `apply_migration`, then verify the columns through the REST API with
+  the publishable key. Still strictly this one project.

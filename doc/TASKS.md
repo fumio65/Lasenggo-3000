@@ -1715,7 +1715,7 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       their pours. A drink's profile leaves them out of Who loves it, Top
       fan and the drinker count. Typing a hidden person's name in Who's
       joining unhides them. New column people.hidden_at (local migration +
-      sync; needs the Supabase column, see the SQL in DECISIONS.md) — see DECISIONS.md.
+      sync; Supabase column applied 2026-12-01) — see DECISIONS.md.
       Notes: the user's ask was "delete a name without deleting the
       evidence". Iterations with the user: visible Hide + Hidden section
       -> both secret (long-press to hide, 5 taps to see hidden) -> long-
@@ -1734,7 +1734,7 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       it or use the slider / mL field; over-the-brim warning. Settings and
       the last pick are saved per phone (localStorage, cleared by Reset
       all data). Every POUR now stores its exact mL (new events.ml, local
-      migration + sync; Supabase column needed, see DECISIONS.md), and
+      migration + sync; Supabase column + volume check applied 2026-12-01), and
       every total (live stats, drink left, History, both profiles) sums
       real mL; older pours keep their 15/30/50.
       Notes: iterations with the user: first a 4th Custom portion and a
