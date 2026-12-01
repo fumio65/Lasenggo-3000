@@ -204,3 +204,15 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   (reorder on drop instead of mid-drag, bigger handle, auto-scroll; see
   `doc/DECISIONS.md`). Added to `doc/TASKS.md` (unchecked until the user
   tests it) and `doc/DECISIONS.md`; no data-model change.
+- 2026-12-01 — Behavior change to existing features:
+  `app/session-screen-layout` (sticky Pass/Pour on the session screen,
+  mid-session "start tracking a drink" form moved into a sheet, session
+  header restyled; see `doc/DECISIONS.md`). Added to `doc/TASKS.md`
+  (unchecked until the user tests it) and `doc/DECISIONS.md`; no
+  data-model change.
+- 2026-12-01 — Process note: the user asked to hold off pushing
+  `app/session-screen-layout` and push once when they're done with the
+  next batch of features. Until they say otherwise, keep committing
+  follow-up features locally on this same branch (one commit per
+  feature, still tested by the user first), and give the single push
+  command only when they say they're done.

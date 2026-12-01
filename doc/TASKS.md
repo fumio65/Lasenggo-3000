@@ -1539,3 +1539,14 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       Notes: reported by the user as jerky and not smooth; root cause was
       reordering on every midpoint crossing (the row jumped a full row per
       swap). Committed at the user's go-ahead after their test pass.
+- [x] app/session-screen-layout: active session screen fixes. (1) The
+      "Forgot to add a drink at the start?" inline form (~200px) is now a
+      slim "No drink tracked · + Add drink" row that opens a "Track a
+      drink" sheet. (2) Pass/Pour, or Finished/Tapon while a pour waits,
+      stick to the bottom of the screen so they never need scrolling to.
+      (3) Header made consistent: round icon Back, Participants and
+      History as matching pills with icons, one centered row; labels
+      collapse to icons under 360px — see DECISIONS.md.
+      Notes: reported by the user (had to scroll to reach Pour/Pass when
+      no drink was entered; header buttons misaligned). Committed at the
+      user's go-ahead after their test pass.

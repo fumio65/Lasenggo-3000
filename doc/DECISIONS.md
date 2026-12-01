@@ -2463,3 +2463,32 @@ the whole screen; and the one-character `⠿` handle was hard to hit. A
 library (dnd-kit) was the alternative, but the fix is ~150 lines in one
 component and keeps the bundle and the arrow-button FLIP as they were.
 
+## Session screen: Pass/Pour stay in reach, drink prompt in a sheet
+
+**Decision**: on the active session screen, Pass/Pour (or Finished /
+Tapon while a pour is waiting on its outcome) are `position: sticky` at
+the bottom of the turn column, over a short fade to the background, so
+they're on screen however tall the content above gets. Sticky rather
+than fixed so they settle back into place once the page is scrolled to
+the session log. "Drink for them" / "Extra shot" stay in the normal flow
+just below, to keep the pinned bar to the two main buttons. When no
+drink was entered at Start Session, the inline "Forgot to add a drink at
+the start?" form is replaced by a slim "No drink tracked · + Add drink"
+row that opens a "Track a drink" sheet (same always-mounted fade/slide
+as the Switch / Queue drink dialog); submitting closes it. The header is
+one style: a round icon-only Back button (it still unfolds into the
+End-session confirm), then Participants and History as matching
+36px-tall pills with icons, vertically centered; under 360px wide the
+pill labels collapse to icons.
+
+**Why**: reported by the user. The inline form was ~200px tall and pushed
+Pass/Pour below the fold, so every turn meant scrolling. The screen was
+already close to a phone's height without it (turn ring, timer, pour
+volume), so shrinking the prompt alone wouldn't stop it happening again
+with a long drink queue or the house-rule notice; pinning the main
+actions fixes the cause. The header mixed a rounded-full Back with
+rounded-lg pills, only one of the three had an icon, and it was
+top-aligned, so it looked misaligned and could wrap on narrow phones; an
+icon-only Back is the common mobile pattern and frees enough width for
+the other two at 360px.
+
