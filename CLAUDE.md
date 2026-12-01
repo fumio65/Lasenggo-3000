@@ -321,3 +321,9 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   lifted). Tune dark palettes in `accentSet` / `BASE_LC` in
   `themes.js`, and check contrast with `contrastRatio` before changing.
   Updated `doc/TASKS.md` and `doc/DECISIONS.md`; no data-model change.
+- 2026-12-01 — Behavior change, same batched branch: `app/icon-v3`
+  (launcher icon, native splash, favicon recolored: white tile, cobalt
+  art; splash on `#f4f6f8`). To regenerate icons, render with sharp
+  installed outside the repo (not a project dependency). Environment
+  quirk: `npx cap sync android` fails without TypeScript installed
+  (`capacitor.config.ts`). Updated `doc/TASKS.md`, `doc/DECISIONS.md`.

@@ -15,7 +15,7 @@ const config: CapacitorConfig = {
   plugins: {
     SplashScreen: {
       launchAutoHide: false,
-      backgroundColor: '#191310',
+      backgroundColor: '#f4f6f8', // White appearance's page color (icon v3)
       androidScaleType: 'CENTER_CROP',
     },
   },

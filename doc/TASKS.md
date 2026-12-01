@@ -1768,3 +1768,11 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       Notes: checked in Chrome (start screen, Who's joining, Session
       settings, Menu, Theme) in all three appearances, then tested by the
       user in their own browser (npm run dev).
+- [x] app/icon-v3: app icon, native splash and favicon recolored to match
+      White + Ocean: white tile, cobalt (`#0977d3`) glass and ring dots;
+      splash is the cobalt mark on `#f4f6f8`. Same art as icon v2. See
+      `doc/DECISIONS.md` ("App icon v3").
+      Notes: picked from three options in a side-by-side artifact (user
+      chose B, white tile). `npm run build` passes; `npx cap sync android`
+      needs TypeScript installed (`npm i -D typescript`) to carry the new
+      splash color into the Android project. Approved by the user.
