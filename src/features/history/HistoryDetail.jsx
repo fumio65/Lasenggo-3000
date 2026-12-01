@@ -5,10 +5,11 @@ import { BackIcon } from '../../shared/components/BackIcon'
 import { TrashIcon } from '../../shared/components/TrashIcon'
 import { PlayIcon } from '../../shared/components/PlayIcon'
 import { HistoryIcon } from '../../shared/components/HistoryIcon'
-import { ParticipantStatBar, VolumeLegend, VOLUME_BY_ID } from '../../shared/components/ParticipantStatBar'
+import { ParticipantStatBar, VolumeLegend } from '../../shared/components/ParticipantStatBar'
 import { ScrollFadeBox } from '../../shared/components/ScrollFadeBox'
 import { ActivityFeed } from '../../shared/components/ActivityFeed'
 import { formatVolumeMl } from '../pour/volumeUnits'
+import { eventMl } from '../pour/portions'
 import { CalendarIcon } from '../../shared/components/CalendarIcon'
 import { summarizeOutcomes } from '../pour/drinkOutcome'
 import { PeopleIcon } from '../../shared/components/PeopleIcon'
@@ -61,11 +62,10 @@ function toStat(row) {
     light: row.light_count ?? 0,
     standard: row.standard_count ?? 0,
     heavy: row.heavy_count ?? 0,
+    custom: row.custom_count ?? 0,
   }
-  const totalMl = Object.entries(byVolume).reduce(
-    (sum, [volumeId, count]) => sum + count * (VOLUME_BY_ID[volumeId]?.approxMl ?? 0),
-    0,
-  )
+  // app/custom-portions: summed in SQL from each pour's own mL.
+  const totalMl = row.total_ml ?? 0
   return { id: row.id, name: row.name, pass: row.pass_count ?? 0, totalMl, byVolume }
 }
 
@@ -110,7 +110,7 @@ function remainingForDrink(drink, events) {
   if (drink.volume_ml == null) return null
   const pouredMl = events
     .filter((e) => e.type === 'POUR' && e.drink_id === drink.id)
-    .reduce((sum, e) => sum + (VOLUME_BY_ID[e.volume]?.approxMl ?? 0), 0)
+    .reduce((sum, e) => sum + eventMl(e), 0)
   return drink.volume_ml - pouredMl
 }
 
@@ -193,7 +193,7 @@ export function HistoryDetail({ sessionId, onBack, onResume }) {
   }))
   const maxActions = Math.max(
     1,
-    ...stats.map((s) => s.byVolume.light + s.byVolume.standard + s.byVolume.heavy + s.pass),
+    ...stats.map((s) => s.byVolume.light + s.byVolume.standard + s.byVolume.heavy + s.byVolume.custom + s.pass),
   )
   const participantCount = shownParticipants.length
 

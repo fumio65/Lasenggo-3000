@@ -119,6 +119,11 @@ events (
   type text,                 -- 'POUR' | 'PASS' | 'PAUSE' | 'RESUME' | 'TIMEOUT'
                                -- (TIMEOUT: turn timer ran out; note = '30s')
   volume text,                -- 'light' | 'standard' | 'heavy', POUR only, else null
+                               -- ('custom' allowed for rows logged while a
+                               -- Custom portion existed during app/custom-portions)
+  ml integer,                 -- POUR only: exact mL poured, from the glass's
+                               -- own portion size (app/custom-portions); null on
+                               -- older rows, read as 15/30/50 by volume
   note text,                  -- pause reason (Drunk/Went home/Run away/Emergency/
                                -- Other), PAUSE only, else null
   outcome text,               -- POUR only: 'finished' | 'partial' | 'tapon';

@@ -339,7 +339,7 @@ function WhatTheyDrink({ drinks, totals }) {
         </div>
       )}
 
-      <SizeBreakdown portions={totals.portions} total={total} tapon={totals.tapon} />
+      <SizeBreakdown portions={totals.portions} portionMl={totals.portionMl} total={total} tapon={totals.tapon} />
 
       <div className="space-y-2.5">
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-paper-dim">By drink</h3>

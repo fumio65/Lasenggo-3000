@@ -164,6 +164,7 @@ export async function initDatabase() {
   await migrateAddSessionMode()
   await migrateAddEventStandIn()
   await migrateAddPersonHiddenAt()
+  await migrateAddEventMl()
   return db
 }
 
@@ -328,6 +329,16 @@ async function migrateAddEventStandIn() {
 async function migrateAddPersonHiddenAt() {
   if (await columnExists('people', 'hidden_at')) return
   await db.execute('ALTER TABLE people ADD COLUMN hidden_at TEXT')
+}
+
+/** app/custom-portions: adds `events.ml`, the exact mL a POUR poured
+ * (portions are the group's own now, plus Custom). NULL on rows from
+ * before this feature, which are read with the old fixed sizes (see
+ * pour/portions.js eventMl / mlSql). `events.volume` keeps the portion id
+ * ('light' | 'standard' | 'heavy' | 'custom'). */
+async function migrateAddEventMl() {
+  if (await columnExists('events', 'ml')) return
+  await db.execute('ALTER TABLE events ADD COLUMN ml INTEGER')
 }
 
 /** Returns the open connection. Throws if `initDatabase()` hasn't run yet. */

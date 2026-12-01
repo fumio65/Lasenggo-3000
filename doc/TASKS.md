@@ -1722,3 +1722,26 @@ agreement, since some of these affect firmware command set (e.g. `FLUSH`, batter
       press dropped (an accidental one would give the secret away) -> in
       History, "Hidden" label first, then hidden from view entirely.
       Tested by the user in their own browser (npm run dev).
+- [x] app/custom-portions: glasses and portions set by the group.
+      "Glass & portion" on Who's joining and the session screen: a glass
+      row (opens the editor) and Light / Standard / Heavy showing that
+      glass's mL. The editor goes 1. Glass (3-column grid of Filipino glass
+      sizes drawn to scale: Shot glass 30, Tagay glass 45, Double shot 60,
+      Small baso 150, Baso 240, or Other to type one), 2. Portion: each
+      glass has its own Light / Standard / Heavy (e.g. Shot 10/20/30, Baso
+      80/150/210), editable per glass; a drawn cup (shot glass shape up to
+      75 mL, baso above) fills live with L / S / H level marks, drag inside
+      it or use the slider / mL field; over-the-brim warning. Settings and
+      the last pick are saved per phone (localStorage, cleared by Reset
+      all data). Every POUR now stores its exact mL (new events.ml, local
+      migration + sync; Supabase column needed, see DECISIONS.md), and
+      every total (live stats, drink left, History, both profiles) sums
+      real mL; older pours keep their 15/30/50.
+      Notes: iterations with the user: first a 4th Custom portion and a
+      settings-only editor on the session screen -> also on Who's joining
+      -> Filipino glass names and a cup shape that follows the size ->
+      per-glass presets and an editor reordered glass-first -> glass grid
+      instead of an overflowing scroll row -> glass as a full-width row
+      instead of a small "Change" link -> Custom removed as redundant and
+      misleading (pours already logged as Custom still display). Tested by
+      the user in their own browser (npm run dev).

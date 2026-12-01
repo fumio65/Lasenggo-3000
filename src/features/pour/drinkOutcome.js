@@ -1,4 +1,5 @@
 import { POUR_VOLUMES } from './usePourVolume'
+import { eventMl } from './portions'
 
 /**
  * app/drink-outcome: what happened to a poured drink after the pour.
@@ -46,7 +47,7 @@ export function leftMlFor(outcome, pouredMl, fraction = 0) {
  * figure, since the mL is itself an estimate. */
 export function describeOutcome(event) {
   if (event.outcome === 'partial') {
-    const poured = approxMlForVolume(event.volume)
+    const poured = eventMl(event)
     const fraction = poured > 0 ? (event.left_ml ?? 0) / poured : 0
     const closest = LEFT_AMOUNTS.reduce((best, a) =>
       Math.abs(a.fraction - fraction) < Math.abs(best.fraction - fraction) ? a : best,
@@ -79,13 +80,13 @@ export function summarizeOutcomes(events) {
         tapon: 0,
         // Tapon count per pour size, so the stat bar can carve tapon pours
         // out of their Light/Standard/Heavy segment into a Tapon segment.
-        taponByVolume: { light: 0, standard: 0, heavy: 0 },
+        taponByVolume: { light: 0, standard: 0, heavy: 0, custom: 0 },
       })
     if (!event.outcome) {
       row.unconfirmed += 1
       continue
     }
-    const poured = approxMlForVolume(event.volume)
+    const poured = eventMl(event)
     const left = Math.min(event.left_ml ?? 0, poured)
     row.confirmed += 1
     row.confirmedPouredMl += poured

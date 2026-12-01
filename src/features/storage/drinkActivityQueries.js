@@ -1,5 +1,5 @@
 import { getDatabase } from './db'
-import { emptyPortions, mlForPortions } from '../profile/profileFormat'
+import { emptyPortions, mlSql } from '../pour/portions'
 
 /**
  * app/drink-profile: everything one saved drink has been through, for the
@@ -20,6 +20,23 @@ import { emptyPortions, mlForPortions } from '../profile/profileFormat'
 
 const MATCH = 'LOWER(TRIM(d.name)) = LOWER(TRIM(?)) AND d.volume_ml IS ?'
 
+// app/custom-portions: count and mL per portion (each pour's own mL).
+const ML = mlSql('e')
+const PORTION_SQL = ['light', 'standard', 'heavy', 'custom']
+  .map(
+    (id) => `SUM(CASE WHEN e.volume = '${id}' THEN 1 ELSE 0 END) AS ${id},
+       SUM(CASE WHEN e.volume = '${id}' THEN ${ML} ELSE 0 END) AS ${id}_ml`,
+  )
+  .join(', ')
+const portionsOf = (r) => ({ light: r.light ?? 0, standard: r.standard ?? 0, heavy: r.heavy ?? 0, custom: r.custom ?? 0 })
+const portionMlOf = (r) => ({
+  light: r.light_ml ?? 0,
+  standard: r.standard_ml ?? 0,
+  heavy: r.heavy_ml ?? 0,
+  custom: r.custom_ml ?? 0,
+})
+const sumMl = (pm) => pm.light + pm.standard + pm.heavy + pm.custom
+
 export async function getDrinkActivity(name, volumeMl) {
   const db = getDatabase()
   const args = [name, volumeMl ?? null]
@@ -39,9 +56,7 @@ export async function getDrinkActivity(name, volumeMl) {
   const poursResult = await db.query(
     `SELECT e.session_id,
        COUNT(*) AS pours,
-       SUM(CASE WHEN e.volume = 'light' THEN 1 ELSE 0 END) AS light,
-       SUM(CASE WHEN e.volume = 'standard' THEN 1 ELSE 0 END) AS standard,
-       SUM(CASE WHEN e.volume = 'heavy' THEN 1 ELSE 0 END) AS heavy,
+       ${PORTION_SQL},
        SUM(CASE WHEN e.outcome = 'tapon' THEN 1 ELSE 0 END) AS tapon,
        SUM(CASE WHEN e.pour_kind = 'salo' THEN 1 ELSE 0 END) AS salo,
        SUM(CASE WHEN e.pour_kind = 'extra' THEN 1 ELSE 0 END) AS extra,
@@ -66,9 +81,7 @@ export async function getDrinkActivity(name, volumeMl) {
        MAX(pa.name) AS participant_name,
        MAX(pe.hidden_at) AS hidden_at,
        COUNT(*) AS pours,
-       SUM(CASE WHEN e.volume = 'light' THEN 1 ELSE 0 END) AS light,
-       SUM(CASE WHEN e.volume = 'standard' THEN 1 ELSE 0 END) AS standard,
-       SUM(CASE WHEN e.volume = 'heavy' THEN 1 ELSE 0 END) AS heavy,
+       ${PORTION_SQL},
        SUM(CASE WHEN e.outcome = 'tapon' THEN 1 ELSE 0 END) AS tapon,
        COUNT(DISTINCT e.session_id) AS sessions
      FROM events e
@@ -84,7 +97,8 @@ export async function getDrinkActivity(name, volumeMl) {
   const sessions = (bottlesResult.values ?? [])
     .map((r) => {
       const p = poursBySession.get(r.session_id) ?? {}
-      const portions = { light: p.light ?? 0, standard: p.standard ?? 0, heavy: p.heavy ?? 0 }
+      const portions = portionsOf(p)
+      const portionMl = portionMlOf(p)
       return {
         sessionId: r.session_id,
         name: r.session_name || '',
@@ -101,7 +115,8 @@ export async function getDrinkActivity(name, volumeMl) {
         firstPour: p.first_pour ?? null,
         lastPour: p.last_pour ?? null,
         portions,
-        ml: mlForPortions(portions),
+        portionMl,
+        ml: sumMl(portionMl),
       }
     })
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
@@ -114,18 +129,32 @@ export async function getDrinkActivity(name, volumeMl) {
       t.salo += s.salo
       t.extra += s.extra
       t.welcome += s.welcome
-      for (const k of Object.keys(t.portions)) t.portions[k] += s.portions[k]
+      for (const k of Object.keys(t.portions)) {
+        t.portions[k] += s.portions[k]
+        t.portionMl[k] += s.portionMl[k]
+      }
       return t
     },
-    { sessions: sessions.length, bottles: 0, pours: 0, tapon: 0, salo: 0, extra: 0, welcome: 0, portions: emptyPortions() },
+    {
+      sessions: sessions.length,
+      bottles: 0,
+      pours: 0,
+      tapon: 0,
+      salo: 0,
+      extra: 0,
+      welcome: 0,
+      portions: emptyPortions(),
+      portionMl: emptyPortions(),
+    },
   )
-  totals.ml = mlForPortions(totals.portions)
+  totals.ml = sumMl(totals.portionMl)
 
   // "Who loves it": ranked by amount (portion-weighted mL), then by count,
   // so someone who always takes Heavy ranks above someone with more Lights.
   const drinkers = (drinkersResult.values ?? [])
     .map((r) => {
-      const portions = { light: r.light ?? 0, standard: r.standard ?? 0, heavy: r.heavy ?? 0 }
+      const portions = portionsOf(r)
+      const portionMl = portionMlOf(r)
       return {
         key: r.who,
         personId: r.person_id ?? null,
@@ -135,7 +164,8 @@ export async function getDrinkActivity(name, volumeMl) {
         tapon: r.tapon ?? 0,
         sessions: r.sessions ?? 0,
         portions,
-        ml: mlForPortions(portions),
+        portionMl,
+        ml: sumMl(portionMl),
       }
     })
     // app/hide-person: hidden people are left out of Who loves it, Top fan

@@ -297,3 +297,10 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   still count them). New `people.hidden_at` (local + Supabase). Any new
   screen that lists people by name should respect `hidden_at`. Updated
   `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.
+- 2026-12-01 — Behavior change, same batched branch:
+  `app/custom-portions` (Light / Standard / Heavy are now per glass and
+  editable, Filipino glass picker with a drawn cup; every POUR stores its
+  exact mL in new `events.ml`). Any code that needs a pour's mL must use
+  `eventMl(e)` / `mlSql()` from `pour/portions.js`, never a fixed size per
+  portion. Also fixed: the pump-clean warning truncated on phones.
+  Updated `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.

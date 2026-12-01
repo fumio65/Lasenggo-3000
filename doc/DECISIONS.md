@@ -2741,3 +2741,37 @@ unlock guards everything. Hidden rather than labeled "Hidden" in History
 at the user's request; drink totals keep counting them so bottle math
 stays right. Trade-off: shares in Who loves it can add up to less than
 100% while someone is hidden.
+
+Supabase for app/hide-person: `alter table public.people add column if not exists hidden_at timestamptz;`
+
+## Portions per glass, every pour stores its mL
+
+**Decision**: portions are set per glass. The group picks a glass
+(Filipino sizes: Shot glass 30 mL, Tagay glass 45, Double shot 60, Small
+baso 150, Baso 240, or any typed size) and each glass has its own Light /
+Standard / Heavy, editable and remembered per glass on the phone. Each
+POUR row stores the exact mL it poured (`events.ml`); every total sums
+those, and rows from before keep their old fixed 15/30/50. The editor is
+glass first, then portion, with a drawn cup (its shape follows the size)
+that fills live and can be dragged. No "Custom" portion.
+
+**Why**: user request: every group has its own idea of a Standard, and
+a portion only means something against the glass it goes in (20 mL is a
+lot in a shot glass, nothing in a baso). Storing mL per pour, not just
+the portion name, keeps history correct when a group changes its sizes
+later. Custom was built first and removed at the user's request as
+redundant with editable presets and confusing on the main screen.
+
+Supabase:
+```sql
+alter table public.events add column if not exists ml integer;
+-- allow the portion ids (drops any older light/standard/heavy-only rule)
+do $$ declare c text; begin
+  for c in select conname from pg_constraint
+           where conrelid = 'public.events'::regclass and contype = 'c'
+             and pg_get_constraintdef(oid) ilike '%volume%'
+  loop execute format('alter table public.events drop constraint %I', c); end loop;
+end $$;
+alter table public.events add constraint events_volume_check
+  check (volume is null or volume in ('light', 'standard', 'heavy', 'custom'));
+```

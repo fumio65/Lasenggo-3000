@@ -8,6 +8,8 @@ import { getPeople } from '../storage/peopleQueries'
 import { VolumeInput } from '../../shared/components/VolumeInput'
 import { DrinkNameInput } from '../../shared/components/DrinkNameInput'
 import { parseVolumeToMl, volumeMlToInput } from '../pour/volumeUnits'
+import { usePourVolume } from '../pour/usePourVolume'
+import { PourVolumeSelector } from '../pour/PourVolumeSelector'
 
 // app/smooth-drag-reorder: one easing for every row slide (drag gap,
 // drop settle, arrow-button FLIP) so they all feel like the same motion.
@@ -197,6 +199,15 @@ export function ParticipantList({
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const pumpReminder = usePumpCleanReminder()
+  // app/custom-portions: set the group's portions before starting. The
+  // pick and the sizes are saved per phone, so the session screen opens
+  // with the same ones.
+  const {
+    volumeId: portionId,
+    setVolumeId: setPortionId,
+    settings: portionSettings,
+    updateSettings: setPortionSettings,
+  } = usePourVolume('drink')
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [duplicateError, setDuplicateError] = useState(null)
@@ -860,6 +871,19 @@ export function ParticipantList({
                 Add a volume for {drinkName.trim()}, or clear the name to skip drink tracking.
               </p>
             )}
+          </div>
+
+          {/* app/custom-portions: the portion each pour starts on, plus
+              Customize (cup editor). Changeable any time mid-session too. */}
+          <div className="space-y-1.5">
+            <p className="text-xs text-paper-dim">Glass &amp; portion</p>
+            <PourVolumeSelector
+              volumeId={portionId}
+              onChange={setPortionId}
+              settings={portionSettings}
+              onChangeSettings={setPortionSettings}
+              kind="drink"
+            />
           </div>
         </section>
 

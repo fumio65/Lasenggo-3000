@@ -1,5 +1,5 @@
 import { getDatabase } from './db'
-import { POUR_VOLUMES } from '../pour/usePourVolume'
+import { emptyPortions, mlSql } from '../pour/portions'
 
 /**
  * app/person-profile: everything one roster person has done across every
@@ -12,12 +12,27 @@ import { POUR_VOLUMES } from '../pour/usePourVolume'
  *
  * "Drinks" means POUR events where they were the drinker
  * (`events.participant_id`), including salo / extra / welcome pours.
- * Portions are the pour's Light / Standard / Heavy size; mL is the same
- * approxMl estimate the live session and History use.
+ * Portions are the pour's Light / Standard / Heavy / Custom size; mL is
+ * each pour's own mL (events.ml, or the old fixed size for older rows,
+ * app/custom-portions), summed per portion.
  */
 
-const ML_BY_VOLUME = Object.fromEntries(POUR_VOLUMES.map((v) => [v.id, v.approxMl]))
-const emptyPortions = () => ({ light: 0, standard: 0, heavy: 0 })
+const ML = mlSql('e')
+const PORTION_SQL = ['light', 'standard', 'heavy', 'custom']
+  .map(
+    (id) => `SUM(CASE WHEN e.type = 'POUR' AND e.volume = '${id}' THEN 1 ELSE 0 END) AS ${id},
+       SUM(CASE WHEN e.type = 'POUR' AND e.volume = '${id}' THEN ${ML} ELSE 0 END) AS ${id}_ml`,
+  )
+  .join(', ')
+
+const portionsOf = (r) => ({ light: r.light ?? 0, standard: r.standard ?? 0, heavy: r.heavy ?? 0, custom: r.custom ?? 0 })
+const portionMlOf = (r) => ({
+  light: r.light_ml ?? 0,
+  standard: r.standard_ml ?? 0,
+  heavy: r.heavy_ml ?? 0,
+  custom: r.custom_ml ?? 0,
+})
+const sumMl = (pm) => pm.light + pm.standard + pm.heavy + pm.custom
 
 export async function getPersonActivity(personId) {
   const db = getDatabase()
@@ -29,9 +44,7 @@ export async function getPersonActivity(personId) {
        pa.id AS participant_id,
        SUM(CASE WHEN e.type = 'POUR' THEN 1 ELSE 0 END) AS pours,
        SUM(CASE WHEN e.type = 'PASS' THEN 1 ELSE 0 END) AS passes,
-       SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'light' THEN 1 ELSE 0 END) AS light,
-       SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'standard' THEN 1 ELSE 0 END) AS standard,
-       SUM(CASE WHEN e.type = 'POUR' AND e.volume = 'heavy' THEN 1 ELSE 0 END) AS heavy,
+       ${PORTION_SQL},
        SUM(CASE WHEN e.type = 'POUR' AND e.outcome = 'tapon' THEN 1 ELSE 0 END) AS tapon,
        SUM(CASE WHEN e.type = 'POUR' AND e.pour_kind = 'salo' THEN 1 ELSE 0 END) AS salo,
        SUM(CASE WHEN e.type = 'POUR' AND e.pour_kind = 'extra' THEN 1 ELSE 0 END) AS extra,
@@ -50,7 +63,8 @@ export async function getPersonActivity(personId) {
   // Every pour of theirs with what was being served, grouped by drink,
   // portion and session (drink_id is NULL for pours with no drink tracked).
   const poursResult = await db.query(
-    `SELECT e.session_id, e.volume, d.name AS drink_name, d.volume_ml AS bottle_ml, COUNT(*) AS n
+    `SELECT e.session_id, e.volume, d.name AS drink_name, d.volume_ml AS bottle_ml, COUNT(*) AS n,
+       SUM(${ML}) AS ml
      FROM events e
      JOIN participants pa ON pa.id = e.participant_id
      LEFT JOIN drinks d ON d.id = e.drink_id
@@ -82,7 +96,8 @@ export async function getPersonActivity(personId) {
   )
 
   const sessions = (sessionsResult.values ?? []).map((r) => {
-    const portions = { light: r.light ?? 0, standard: r.standard ?? 0, heavy: r.heavy ?? 0 }
+    const portions = portionsOf(r)
+    const portionMl = portionMlOf(r)
     return {
       sessionId: r.session_id,
       name: r.session_name || '',
@@ -98,7 +113,8 @@ export async function getPersonActivity(personId) {
       firstPour: r.first_pour ?? null,
       lastPour: r.last_pour ?? null,
       portions,
-      ml: mlFor(portions),
+      portionMl,
+      ml: sumMl(portionMl),
       drinkNames: [],
     }
   })
@@ -110,17 +126,28 @@ export async function getPersonActivity(personId) {
     const name = r.drink_name || null
     const key = `${name ?? ''}|${r.bottle_ml ?? ''}`
     if (!drinkMap.has(key)) {
-      drinkMap.set(key, { key, name, bottleMl: r.bottle_ml ?? null, pours: 0, portions: emptyPortions(), sessions: new Set() })
+      drinkMap.set(key, {
+        key,
+        name,
+        bottleMl: r.bottle_ml ?? null,
+        pours: 0,
+        portions: emptyPortions(),
+        portionMl: emptyPortions(),
+        sessions: new Set(),
+      })
     }
     const d = drinkMap.get(key)
     d.pours += r.n
-    if (r.volume in d.portions) d.portions[r.volume] += r.n
+    if (r.volume in d.portions) {
+      d.portions[r.volume] += r.n
+      d.portionMl[r.volume] += r.ml ?? 0
+    }
     d.sessions.add(r.session_id)
     const s = bySession.get(r.session_id)
     if (s && name && !s.drinkNames.includes(name)) s.drinkNames.push(name)
   }
   const drinks = [...drinkMap.values()]
-    .map((d) => ({ ...d, sessionCount: d.sessions.size, ml: mlFor(d.portions), sessions: undefined }))
+    .map((d) => ({ ...d, sessionCount: d.sessions.size, ml: sumMl(d.portionMl), sessions: undefined }))
     .sort((a, b) => b.pours - a.pours)
 
   const totals = sessions.reduce(
@@ -131,14 +158,25 @@ export async function getPersonActivity(personId) {
       t.salo += s.salo
       t.extra += s.extra
       t.welcome += s.welcome
-      t.portions.light += s.portions.light
-      t.portions.standard += s.portions.standard
-      t.portions.heavy += s.portions.heavy
+      for (const k of Object.keys(t.portions)) {
+        t.portions[k] += s.portions[k]
+        t.portionMl[k] += s.portionMl[k]
+      }
       return t
     },
-    { sessions: sessions.length, pours: 0, passes: 0, tapon: 0, salo: 0, extra: 0, welcome: 0, portions: emptyPortions() },
+    {
+      sessions: sessions.length,
+      pours: 0,
+      passes: 0,
+      tapon: 0,
+      salo: 0,
+      extra: 0,
+      welcome: 0,
+      portions: emptyPortions(),
+      portionMl: emptyPortions(),
+    },
   )
-  totals.ml = mlFor(totals.portions)
+  totals.ml = sumMl(totals.portionMl)
   totals.coveredByOthers = coveredResult.values?.[0]?.n ?? 0
 
   const pauses = (pausesResult.values ?? []).map((r) => ({ reason: r.note || 'No reason', count: r.n }))
@@ -146,6 +184,3 @@ export async function getPersonActivity(personId) {
   return { sessions, drinks, totals, pauses }
 }
 
-function mlFor(portions) {
-  return Object.entries(portions).reduce((sum, [id, n]) => sum + (ML_BY_VOLUME[id] ?? 0) * n, 0)
-}

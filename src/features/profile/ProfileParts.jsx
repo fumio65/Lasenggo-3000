@@ -4,7 +4,6 @@ import { SessionModeBadge } from '../../shared/components/SessionModeBadge'
 import { compactNumber, compactVolumeText, formatFull } from '../../shared/formatNumber'
 import {
   CHART_SESSIONS,
-  ML_BY_PORTION,
   PORTIONS,
   SESSIONS_PREVIEW,
   STACK_TOP_DOWN,
@@ -92,8 +91,10 @@ export function StatTiles({ tiles }) {
  * columns (count, ~mL, share, pour size); the most common size is tagged
  * "Usual". A size never poured stays visible, dimmed.
  */
-export function SizeBreakdown({ portions, total, tapon = 0 }) {
+export function SizeBreakdown({ portions, portionMl, total, tapon = 0 }) {
   const usual = usualPortion(portions)
+  // app/custom-portions: Custom only gets a column once it's been used.
+  const shown = PORTIONS.filter((p) => p.id !== 'custom' || portions.custom > 0)
   return (
     <div className="space-y-2">
       <h3 className="text-[11px] font-semibold uppercase tracking-wider text-paper-dim">By size</h3>
@@ -102,8 +103,8 @@ export function SizeBreakdown({ portions, total, tapon = 0 }) {
           <div key={p.id} className={p.color} style={{ flexGrow: portions[p.id] }} />
         ))}
       </div>
-      <ul className="grid grid-cols-3 gap-2">
-        {PORTIONS.map((p) => {
+      <ul className={`grid gap-2 ${shown.length > 3 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+        {shown.map((p) => {
           const n = portions[p.id]
           const isUsual = p.id === usual.id && n > 0
           return (
@@ -122,9 +123,11 @@ export function SizeBreakdown({ portions, total, tapon = 0 }) {
                 {compactNumber(n)}
               </p>
               <p className="text-[11px] tabular-nums text-paper-dim">
-                {n > 0 ? approxVolume(n * ML_BY_PORTION[p.id]) : '0 mL'} · {pct(n, total)}%
+                {n > 0 ? approxVolume(portionMl[p.id]) : '0 mL'} · {pct(n, total)}%
               </p>
-              <p className="text-[10px] text-paper-dim/80">~{ML_BY_PORTION[p.id]} mL each</p>
+              {n > 0 && (
+                <p className="text-[10px] text-paper-dim/80">~{Math.round(portionMl[p.id] / n)} mL each</p>
+              )}
             </li>
           )
         })}
@@ -238,7 +241,7 @@ export function SessionChart({ sessions, onOpenSession }) {
                       <span
                         key={p.id}
                         className={p.color}
-                        style={{ flexGrow: byMl ? s.portions[p.id] * ML_BY_PORTION[p.id] : s.portions[p.id] }}
+                        style={{ flexGrow: byMl ? s.portionMl[p.id] : s.portions[p.id] }}
                       />
                     ))
                   )}
