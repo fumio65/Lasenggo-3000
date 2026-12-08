@@ -13,7 +13,10 @@ import { clearPumpNeedsCleaning, describeReminder, usePumpCleanReminder } from '
  * until the device is connected. Without it (start screen, where the device
  * isn't connected yet) it says to connect first.
  */
-export function PumpCleanBanner({ onCleanNow, canClean = false }) {
+// `compact` (start screen): one slim strip — icon, "Pump needs cleaning",
+// a short "after …" line, and a small Cleaned pill — so the reminder doesn't
+// outweigh the Connect circle (app/start-fits follow-up).
+export function PumpCleanBanner({ onCleanNow, canClean = false, deviceConnected = false, compact = false }) {
   const reminder = usePumpCleanReminder()
   // app/pump-clean-gate: "Already cleaned" asks first. Dismissing the
   // reminder by mistake means the next session pours through a dirty hose.
@@ -29,8 +32,40 @@ export function PumpCleanBanner({ onCleanNow, canClean = false }) {
   if (!reminder) return null
   const { what, when } = describeReminder(reminder)
 
+  const cleanedPill = (label) => (
+    <button
+      type="button"
+      onClick={() => setConfirming(true)}
+      aria-label="Already cleaned"
+      title="I already cleaned it"
+      className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-smoke px-2.5 text-xs font-semibold text-paper-dim ring-1 ring-smoke-light transition hover:text-paper active:scale-95"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+        <path d="m5 12 5 5 9-10" />
+      </svg>
+      {label}
+    </button>
+  )
+
   return (
     <>
+      {compact ? (
+        <div
+          role="status"
+          className="flex w-full items-center gap-2.5 rounded-full bg-ember/10 py-1.5 pl-2 pr-1.5 text-left ring-1 ring-ember/30"
+        >
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ember/15 text-ember">
+            <DropletIcon />
+          </span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-xs font-semibold text-paper">Pump needs cleaning</span>
+            <span className="block truncate text-[11px] text-paper-dim">
+              {deviceConnected ? 'Rinse it from Menu → Clean pump' : `After ${what}`}
+            </span>
+          </span>
+          {cleanedPill('Cleaned')}
+        </div>
+      ) : (
       <div
         role="status"
         className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-ember/10 py-2.5 pl-3 pr-2.5 text-left ring-1 ring-ember/30"
@@ -44,7 +79,11 @@ export function PumpCleanBanner({ onCleanNow, canClean = false }) {
         <div className="min-w-[10rem] flex-1">
           <p className="text-sm font-semibold text-paper">Pump needs cleaning</p>
           <p className="text-xs text-paper-dim [overflow-wrap:anywhere]">
-            {onCleanNow ? `After ${what} · ${when}` : `After ${what} · connect the device to rinse`}
+            {onCleanNow
+              ? `After ${what} · ${when}`
+              : deviceConnected
+                ? `After ${what} · rinse it from Menu → Clean pump`
+                : `After ${what} · connect the device to rinse`}
           </p>
         </div>
         {/* "Already cleaned" is a real button (quiet pill with a check),
@@ -86,6 +125,7 @@ export function PumpCleanBanner({ onCleanNow, canClean = false }) {
           )}
         </div>
       </div>
+      )}
 
       {confirming && (
         <div

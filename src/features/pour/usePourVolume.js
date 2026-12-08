@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { loadPortions, loadSelectedPortion, portionMl, savePortions, saveSelectedPortion } from './portions'
+import { loadPortions, loadSelectedPortion, portionMl, resetDrinkGlass, savePortions, saveSelectedPortion } from './portions'
 
 /**
  * Pour portion: Light / Standard / Heavy / Custom (app/custom-portions).
@@ -27,16 +27,25 @@ export const PICKABLE_VOLUMES = POUR_VOLUMES.filter((v) => v.id !== 'custom')
 
 /** The selected portion and the group's portion settings. `kind` is
  * 'drink' or 'chaser' (each has its own saved settings). */
-export function usePourVolume(kind = 'drink') {
-  // The last pick is remembered, so the portion chosen on Who's joining
-  // carries into the session (and the next one).
-  const [volumeId, setVolumeIdState] = useState(() => loadSelectedPortion(kind))
+export function usePourVolume(kind = 'drink', { startAtStandard = false } = {}) {
+  // The pick is saved, so the portion chosen on Who's joining carries into
+  // the session. app/portion-default + app/glass-default: Who's joining
+  // passes startAtStandard, so every new session begins on Standard in the
+  // Shot glass (the session screen also resets both when it closes,
+  // covering resume-from-History).
+  const [volumeId, setVolumeIdState] = useState(() => {
+    if (!startAtStandard) return loadSelectedPortion(kind)
+    saveSelectedPortion(kind, 'standard')
+    return 'standard'
+  })
 
   function setVolumeId(id) {
     setVolumeIdState(id)
     saveSelectedPortion(kind, id)
   }
-  const [settings, setSettings] = useState(() => loadPortions(kind))
+  const [settings, setSettings] = useState(() =>
+    startAtStandard && kind === 'drink' ? resetDrinkGlass() : loadPortions(kind),
+  )
 
   function updateSettings(next) {
     setSettings(next)

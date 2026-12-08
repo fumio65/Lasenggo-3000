@@ -1,25 +1,31 @@
+import { Command } from './protocol'
+import { isLinked, sendCommand, stopDevice } from './deviceLink'
+
 /**
  * app/clean-pump: runs water through the pump and food-grade hose for a
  * set number of seconds (ARCHITECTURE.md's `CLEAN:<seconds>` command), and
  * stops it early (`STOP`, the same command that stops a pour).
  *
- * Simulated for now, same as Pour: the firmware hasn't defined its GATT
- * service/characteristic UUIDs yet (see connectDevice.js), so there's
- * nothing to write to. The dialog runs its own countdown either way; once
- * the COMMAND characteristic exists, these two functions are the only
- * place that changes — write the command, and later let the device's
- * `CLEANED` status end the countdown instead of the app's timer.
+ * ble/esp32-link: real once a Lasenggo 3000 is connected. Without one
+ * (dev builds in manual mode) it stays simulated: the dialog's own
+ * countdown runs and nothing is sent. The dialog's timer matches the
+ * device's, so it doesn't wait for `CLEANED`.
  */
-export const CLEAN_DURATIONS = [30, 60]
+// 10s default (~300 mL through the 385 diaphragm pump at ~30 mL/s), 20s for a
+// longer rinse. Were 30/60 for the slow peristaltic pump.
+export const CLEAN_DURATIONS = [10, 20]
 
-export const CLEAN_IS_SIMULATED = true
-
-// eslint-disable-next-line no-unused-vars
-export async function startClean(deviceId, seconds) {
-  // TODO(app/ble-commands): write `CLEAN:${seconds}` to the COMMAND characteristic.
+/** True when there's no device to send the rinse to. */
+export function isCleanSimulated() {
+  return !isLinked()
 }
 
-// eslint-disable-next-line no-unused-vars
-export async function stopClean(deviceId) {
-  // TODO(app/ble-commands): write `STOP` to the COMMAND characteristic.
+export async function startClean(seconds) {
+  if (!isLinked()) return
+  await sendCommand(Command.clean(seconds))
+}
+
+export async function stopClean() {
+  if (!isLinked()) return
+  await stopDevice()
 }

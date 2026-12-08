@@ -5,8 +5,27 @@
  * (Pass/Pour) animates the glow handing off to the next dot rather than
  * jumping, echoing the physical ritual of passing a drink around a circle.
  */
+import { useEffect, useState } from 'react'
+
+// app/one-screen-controls: the sticky bar now holds portions, Pass/Pour and
+// the Drink for them / Extra shot / Undo row, so on a short phone screen the
+// ring shrinks a little to keep everything on one screen.
+function useRingSize() {
+  const pick = () => {
+    const h = typeof window !== 'undefined' ? window.innerHeight : 900
+    return h < 700 ? 160 : h < 820 ? 184 : 224
+  }
+  const [size, setSize] = useState(pick)
+  useEffect(() => {
+    const onResize = () => setSize(pick())
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  return size
+}
+
 export function TurnRing({ participants, currentIndex, current, pausedIds }) {
-  const size = 224 // px, matches h-56/w-56 below
+  const size = useRingSize() // px
   const radius = size / 2 - 14
   const center = size / 2
 
@@ -43,7 +62,11 @@ export function TurnRing({ participants, currentIndex, current, pausedIds }) {
 
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center">
         <p className="text-xs text-paper-dim">Current turn</p>
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-paper">
+        <h1
+          className={`font-display font-semibold tracking-tight break-words text-paper ${
+            size < 200 ? 'text-2xl' : 'text-3xl'
+          }`}
+        >
           {current?.name ?? '—'}
         </h1>
       </div>

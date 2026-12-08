@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { DropletIcon } from '../../shared/components/DropletIcon'
-import { CLEAN_DURATIONS, CLEAN_IS_SIMULATED, startClean, stopClean } from '../ble/cleanPump'
+import { CLEAN_DURATIONS, isCleanSimulated, startClean, stopClean } from '../ble/cleanPump'
 import { clearPumpNeedsCleaning } from './pumpCleanReminder'
 
 /**
  * app/clean-pump: rinse the pump and food-grade hose with water — a timed
- * cycle (30s / 60s) with a countdown and Stop, then "Run again" for
+ * cycle (10s / 20s) with a countdown and Stop, then "Run again" for
  * another rinse. Opened from the "Clean pump" button before a session, or
  * offered right after a session ends (`offer`: starts on a "Clean now? /
  * Later" step instead of the setup step).
@@ -14,7 +14,7 @@ import { clearPumpNeedsCleaning } from './pumpCleanReminder'
  * While running, the backdrop doesn't close it: the pump is on, so the
  * only ways out are Stop or letting the countdown finish.
  */
-export function CleanPumpDialog({ deviceId, offer = false, onClose }) {
+export function CleanPumpDialog({ offer = false, onClose }) {
   const [stage, setStage] = useState(offer ? 'offer' : 'setup')
   const [seconds, setSeconds] = useState(CLEAN_DURATIONS[0])
   const [remainingMs, setRemainingMs] = useState(0)
@@ -41,11 +41,11 @@ export function CleanPumpDialog({ deviceId, offer = false, onClose }) {
     endAtRef.current = Date.now() + seconds * 1000
     setRemainingMs(seconds * 1000)
     setStage('running')
-    startClean(deviceId, seconds).catch((err) => console.error('Failed to start cleaning', err))
+    startClean(seconds).catch((err) => console.error('Failed to start cleaning', err))
   }
 
   function stop() {
-    stopClean(deviceId).catch((err) => console.error('Failed to stop cleaning', err))
+    stopClean().catch((err) => console.error('Failed to stop cleaning', err))
     setRinses((n) => n + 1)
     setStage('done')
   }
@@ -189,9 +189,9 @@ export function CleanPumpDialog({ deviceId, offer = false, onClose }) {
               )}
             </div>
 
-            {CLEAN_IS_SIMULATED && (
+            {isCleanSimulated() && (
               <p className="text-center text-[11px] text-paper-dim/60">
-                Simulated: the device's Bluetooth commands aren't wired up yet.
+                Simulated: no Lasenggo 3000 is connected, so the pump won't run.
               </p>
             )}
           </>
