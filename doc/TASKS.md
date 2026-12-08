@@ -53,10 +53,21 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
     variant, not 12V, to switch reliably off the ESP32's 3.3V GPIO). Left `[~]` rather
     than `[x]` — picking the variant isn't the same as having it in hand; actual
     purchase/have-it status is tracked in `Lasenggo3000_Components.xlsx`, not here.
-- [ ] Wire ESP32 → MOSFET → pump (bench test: pump runs on GPIO trigger)
-  - Owner: _unassigned_ · Branch: `hw/pump-wiring`
-- [ ] Wire load cell + HX711 → ESP32, confirm raw weight readings in serial monitor
-  - Owner: _unassigned_ · Branch: `hw/load-cell-wiring`
+- [~] Wire ESP32 → MOSFET → pump (bench test: pump runs on GPIO trigger)
+  - Owner: fumio65 · Branch: `hw/pump-wiring`
+  - Notes (2026-12-08): built with the 5V 1-channel relay module instead of a MOSFET:
+    relay IN on D26, relay VCC/GND from the ESP32's VIN/GND via the breadboard rail,
+    pump on the relay's screw terminals. Bench test is the firmware's `POUR:30` /
+    `RUN:<ms>` serial commands (`firmware/README.md` → First test). Verified by
+    fumio65 2026-12-08: relay clicks and the pump runs on `POUR:30`. The pump fitted
+    is now a 385 12V diaphragm pump (1.8 L/min ≈ 30 mL/s, 0.25 A), not the INTLLAB
+    peristaltic one — see `DECISIONS.md`. `ML_PER_SEC` set to its rated 30 mL/s until
+    calibrated (`hw/pump-calibration`).
+- [~] Wire load cell + HX711 → ESP32, confirm raw weight readings in serial monitor
+  - Owner: fumio65 · Branch: `hw/load-cell-wiring`
+  - Notes (2026-12-08): load cell → HX711 done (red E+, black E−, white A−, green A+).
+    HX711 → ESP32 not yet; firmware expects DT on D16, SCK on D4, VCC 3V3
+    (`firmware/README.md` → Wiring), then `USE_SCALE 1` and `RAW` to read it.
 - [ ] Wire WS2812B ring → ESP32, confirm basic on/off/color control
   - Owner: _unassigned_ · Branch: `hw/led-wiring`
 - [ ] Build cup platform + mounting (load cell under platform, LED ring around base,
@@ -65,26 +76,43 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
 - [ ] Calibrate load cell (tare + known-weight calibration) and document EMPTY_CUP_MIN /
       LIQUID_ADDED_MIN thresholds used
   - Owner: _unassigned_ · Branch: `hw/load-cell-calibration`
-- [ ] Calibrate pump flow rate (mL/sec) for Standard volume baseline
-  - Owner: _unassigned_ · Branch: `hw/pump-calibration`
+- [x] Calibrate pump flow rate (mL/sec) for Standard volume baseline
+  - Owner: fumio65 · Branch: `hw/pump-calibration` (done on `ble/esp32-link`)
+  - Notes (2026-12-08): water through the 385 diaphragm pump with the hose primed:
+    `RUN:1000` → 30 mL, `RUN:2000` → 60 mL, so `ML_PER_SEC = 30.0f` (linear, no fixed
+    overshoot or spin-up loss; matches the rated 1.8 L/min). An earlier `RUN:3000` →
+    60 mL was with air still in the hose. Verified by fumio65 after re-upload, hose
+    primed: `RUN:1000/2000/3000` → 30/60/90 mL, `POUR:30` → 30 mL. One `POUR:30` right
+    after an idle spell gave 18 mL: the hose drains back when the pump sits, so prime
+    it (short Clean or `RUN:1000`) before a session; a check valve on the intake would
+    remove this for good. Re-measure with real liquor later (thicker = slower).
 
 ### Firmware (ESP32)
-- [ ] Set up BLE peripheral, advertise as "Lasenggo3000", define GATT service +
-      COMMAND/STATUS characteristics (UUIDs documented in `tagaybox_spec.md`)
-  - Owner: _unassigned_ · Branch: `fw/ble-setup`
-- [ ] Implement COMMAND handling: `POUR`, `TARE`, `STOP`
-  - Owner: _unassigned_ · Branch: `fw/command-handling`
-- [ ] Implement load-cell state machine (NO_CUP / CUP_DETECTED / HAS_DRINK / EMPTY),
+**2026-12-08, branch `ble/esp32-link`:** first firmware written (`firmware/lasenggo3000/lasenggo3000.ino`,
+Arduino IDE; setup, wiring, calibration in `firmware/README.md`). Covers every task below
+in one sketch: BLE peripheral + COMMAND/STATUS, `POUR:<ml>`/`TARE`/`STOP`/`CLEAN:<s>`,
+delta-based cup state machine with smoothing, LED ring states, the timed pour sequence,
+and STATUS on every transition. The scale and LED ring are behind `USE_SCALE` /
+`USE_LED_RING` switches so the relay + pump can be tested before they're wired. Not yet
+compiled or flashed by the user, so all `[~]` until it runs on the board.
+- [~] Set up BLE peripheral, advertise as "Lasenggo3000", define GATT service +
+      COMMAND/STATUS characteristics (UUIDs now in `ARCHITECTURE.md` → BLE API)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `fw/ble-setup`)
+- [~] Implement COMMAND handling: `POUR:<ml>`, `TARE`, `STOP` (+ `CLEAN:<s>`)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `fw/command-handling`)
+- [~] Implement load-cell state machine (NO_CUP / CUP_DETECTED / HAS_DRINK / EMPTY),
       delta-based detection, debounce/moving-average smoothing
-  - Owner: _unassigned_ · Branch: `fw/cup-state-machine`
-- [ ] Tie LED state to cup state machine (glow on HAS_DRINK, off otherwise)
-  - Owner: _unassigned_ · Branch: `fw/led-logic`
-- [ ] Implement pour sequence: validate cup present → run pump for calibrated duration
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `fw/cup-state-machine`) — code ready, needs the
+    HX711 wired and `USE_SCALE 1`
+- [~] Tie LED state to cup state machine (glow on HAS_DRINK, off otherwise)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `fw/led-logic`) — needs the ring wired and
+    `USE_LED_RING 1`
+- [~] Implement pour sequence: validate cup present → run pump for calibrated duration
       (based on selected volume) → re-check weight → send STATUS result
-  - Owner: _unassigned_ · Branch: `fw/pour-sequence`
-- [ ] Send STATUS notifications on all state transitions (`READY`, `POURING`, `POURED`,
-      `NO_CUP`, `HAS_DRINK`, `EMPTY`)
-  - Owner: _unassigned_ · Branch: `fw/status-notifications`
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `fw/pour-sequence`)
+- [~] Send STATUS notifications on all state transitions (`READY`, `POURING`, `POURED`,
+      `STOPPED`, `NO_CUP`, `HAS_DRINK`, `EMPTY`, `CLEANING`, `CLEANED`)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `fw/status-notifications`)
 - [ ] Bench-test full pour cycle end-to-end with a BLE test tool (e.g. nRF Connect)
       before app integration
   - Owner: _unassigned_ · Branch: `fw/bench-test`
@@ -119,8 +147,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
     usePourVolume hook (default Standard) + segmented control on
     ActiveSessionScreen. Selected value isn't sent anywhere yet — reading it
     into the actual POUR command/duration is app/ble-commands.
-- [ ] NO_CUP handling in UI (alert/snackbar, don't advance turn)
-  - Owner: _unassigned_ · Branch: `app/no-cup-alert`
+- [~] NO_CUP handling in UI (alert/snackbar, don't advance turn)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `app/no-cup-alert`) — see App — Bluetooth
+    integration below
 - [x] Confirm before ending a session (staged Back → confirm → final warning)
   - Owner: fumio65 · Branch: `design/night-market-theme` · Done: 2026-10-10
   - Superseded 2026-12-01 by `app/end-session-sheet` (Back now opens an
@@ -658,15 +687,93 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
 
 
 ### App — Bluetooth integration
-- [ ] Integrate `@capacitor-community/bluetooth-le`: scan for "Lasenggo3000", connect,
+- [~] Integrate `@capacitor-community/bluetooth-le`: scan for "Lasenggo3000", connect,
       discover GATT service/characteristics
-  - Owner: _unassigned_ · Branch: `app/ble-connect`
-- [ ] Write COMMAND characteristic (POUR/TARE/STOP) from UI actions
-  - Owner: _unassigned_ · Branch: `app/ble-commands`
-- [ ] Subscribe to STATUS notifications, wire into app state (drives UI + turn advance)
-  - Owner: _unassigned_ · Branch: `app/ble-status-subscription`
-- [ ] Handle disconnect/reconnect gracefully (device out of range, app backgrounded)
-  - Owner: _unassigned_ · Branch: `app/ble-reconnect-handling`
+  - Owner: fumio65 · Branch: `app/ble-connect` (search + connect, earlier) and `ble/esp32-link`
+    (service check + subscribe)
+- [~] Write COMMAND characteristic (POUR/TARE/STOP) from UI actions
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `app/ble-commands`)
+- [~] Subscribe to STATUS notifications, wire into app state (drives UI + turn advance)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `app/ble-status-subscription`)
+  - Notes (2026-12-08, covers the three tasks above + `app/no-cup-alert`): new
+    `src/features/ble/protocol.js` (UUIDs, command builders, status labels — the app's
+    copy of the ARCHITECTURE.md contract) and `deviceLink.js` (the one shared
+    connection: after `BleClient.connect`, checks the Lasenggo 3000 service exists — a
+    device without it counts as `connect-failed` — subscribes to STATUS, reads the
+    current value, and is the only place that writes COMMANDs; `useDeviceLink()` for
+    screens, `pourOnDevice(ml)` resolves `POURED`/`NO_CUP`/`STOPPED`). Web builds pass
+    the service in `optionalServices`, so Chrome on a laptop with Bluetooth can drive
+    the real device too. Session screen: in device mode Pour sends `POUR:<ml>` (the
+    selected portion's exact mL) and logs the pour only on `POURED`; while it pours,
+    Pass waits, the portion picker locks and Pour becomes a red **Stop** (`STOP`);
+    `NO_CUP` / `STOPPED` / no answer / lost connection show a tap-to-dismiss notice
+    and log nothing (turn doesn't move). The status pill shows the live STATUS (Cup
+    ready, No cup, Drink in the cup…). The 900ms simulated pour is gone; manual mode
+    still logs straight away. Clean pump sends `CLEAN:<s>` / `STOP` for real when a
+    device is connected, simulated otherwise. Not yet tested by the user on hardware.
+- [~] Handle disconnect/reconnect gracefully (device out of range, app backgrounded)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (was `app/ble-reconnect-handling`)
+  - Notes (2026-12-08, user-requested connect/disconnect UX pass; replaces the earlier
+    "drop → manual" fallback, see `DECISIONS.md`): `deviceLink.js` now tracks
+    `connection` (idle / connecting / connected / reconnecting / lost). An unexpected
+    drop in device mode opens `DeviceLostDialog` on any screen ("Lasenggo 3000
+    disconnected — Reconnecting…", plus a line if a pour was cut off) while it retries
+    the same device for ~20s (6s per attempt); then "Couldn't reconnect" with **Try
+    again** / **Continue by hand** (→ manual mode). Pour is disabled while the device
+    is away; the session status pill shows Reconnecting / Disconnected with a red dot
+    (green when connected). Extras in the same pass:
+    - **Auto-connect on launch** (`app/ble-auto-connect`, Android only — Web Bluetooth
+      needs a tap): the last device is remembered (`localStorage`
+      `lasenggo.lastDevice`); on the first open the start screen shows "Connecting to
+      your Lasenggo 3000…", tries that device directly (5s), then scans. A failed
+      automatic try falls back to "Tap to connect" quietly. Picking "Use without the
+      device" or disconnecting on purpose turns it off until the next real connect.
+    - **Live status pill** (`DeviceStatusPill`) in the Who's joining top bar:
+      Connected / Reconnecting… / Disconnected (tap to reconnect) / Manual.
+    - **Toast + vibration**: "Reconnected to Lasenggo 3000" toast with two short buzzes;
+      one long buzz on a drop (the drop itself is explained in the dialog, per the
+      user's request).
+    - **Disconnect** row in Menu → Device (device mode only) with a confirm dialog
+      (`DisconnectDialog`); switches to manual and turns auto-connect off.
+    - **One-tap Reconnect from manual** (follow-up, user noticed "Continue by hand" was
+      a dead end): while a device is known (`deviceLink.lastDeviceId`: the last one this
+      run, or the remembered one on Android), the session status pill reads "By hand ·
+      Tap to reconnect" and the top-bar pill reads "Reconnect". Tapping retries that
+      device in place (same ~20s window); on success App switches back to device mode
+      and shows the Reconnected toast; on failure the pill turns red ("Couldn't
+      reconnect · Tap to try again").
+    - **Bluetooth off** (follow-up, user found Connect failed unless Bluetooth was
+      already on): on Android the "Allow Lasenggo to turn on Bluetooth?" prompt was
+      shown, but the app checked the adapter immediately after Allow and read "off"
+      (the radio takes 1–2s), so it failed; now it waits up to 6s. The start screen
+      treats Bluetooth off as its own calm state (not an error): phone shows **Turn on
+      Bluetooth** (prompt again) + Open Bluetooth settings; browser explains where to
+      switch it on (browsers can't). It watches for Bluetooth coming on: the phone then
+      continues the search by itself; the browser says "Bluetooth is on — tap the circle"
+      (its device picker needs a tap). On web, Chrome's "No Bluetooth radio" / "adapter
+      not available" errors now map to Bluetooth-off instead of "Bluetooth isn't
+      available here". `DeviceLostDialog` also detects Bluetooth off after failed
+      retries ("Bluetooth is off", Turn on Bluetooth on a phone) and retries on its own
+      once it's back on.
+    - **Two bug fixes from the user's test:** (1) tapping the Connected pill used to
+      disconnect and then show "Tap to connect"; now the link is kept and the start
+      screen shows "Connected to Lasenggo 3000 — tap the circle to keep using it" (only
+      "Use without the device" lets it go). (2) After a disconnect on purpose, one-tap
+      Reconnect didn't work: on web the disconnect callback arrives after the link is
+      cleared, was taken for an unexpected drop and started a hidden reconnect that
+      collided with the user's. `handleDisconnected` now only reacts to the device
+      that's currently linked, and `disconnectOnPurpose` clears the link before
+      disconnecting.
+    - **Session status card** (user found the one-line status pill plain):
+      `SessionDeviceStatus` replaces it with a small card — icon tile tinted by state
+      (green connected, accent busy/reconnecting, red no cup/disconnected, neutral by
+      hand) with a status dot, a title ("Lasenggo 3000" / "Pouring 30 mL…" / "Juan is
+      drinking" / "Reconnecting…" / "Logging by hand"), a detail line from the device's
+      STATUS ("Cup on the platform", "Drink in the cup"…), a "Connected" tag, and a
+      Reconnect / Try again button on the right when logging by hand with a known
+      device. Only motion: the dot and a thin indeterminate bar while the pump runs
+      (TurnRing stays the screen's one animated moment).
+    Not yet tested by the user.
 
 ### App — Local data (SQLite, offline-first)
 - [x] Set up `@capacitor-community/sqlite`, create local schema: `sessions`,
@@ -897,6 +1004,180 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done
     Noted during testing (not part of this task, added to Backlog instead):
     the browser's native back button doesn't map to in-app screens, since
     screen switching is local React state only, not router-backed.
+
+- [ ] Louder time's-up alarm + vibration (user-requested)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (`app/timer-alarm`)
+  - Notes (2026-12-08): the turn timer's two short 0.18s beeps at quarter volume were
+    easy to miss at a noisy table. `playBuzzer()` (`src/shared/playBuzzer.js`) is now
+    ~2.2s: three bursts of a fast 960/1280 Hz square-wave siren at full gain through a
+    DynamicsCompressor (louder without clipping; still follows the phone's media
+    volume), plus a vibration pattern (500·150·500·150·900 ms). Returns stop(); the
+    session screen cuts it short if the turn moves on. Vibration goes through the new
+    `src/shared/vibrate.js`: Capacitor Haptics on Android (new dependency
+    `@capacitor/haptics`, the WebView doesn't reliably support navigator.vibrate),
+    navigator.vibrate in a browser. The reconnect toast uses it too. Needs `npx cap sync
+    android` for the native plugin.
+    Follow-up (user): the alarm now **repeats** (`startAlarm()`: siren + vibration every
+    3.2s) until the outcome is recorded (Finished / Tapon reset the timer) or someone
+    taps the new red **Time's up · Stop alarm** button at the top of the "Did ___
+    finish it?" card, which silences it for that pour only without recording anything.
+    Capped at 2 minutes so a forgotten phone doesn't sound forever.
+    Follow-up (user, `app/alarm-sounds`): a choice of alarm sounds, all synthesized in
+    `playBuzzer.js` (`ALARM_SOUNDS`): Siren (default), Digital clock, School bell, Air
+    horn, Game buzzer, Chime, Vibrate only. Picked in the new `AlarmSoundSheet` (tap a
+    row = select + preview one cycle), opened from a bell button at the end of the
+    drink-timer menu on the session screen and from Menu → App → Alarm sound. Saved in
+    `localStorage` (`lasenggo.alarmSound`), per phone. Not yet tested by the user.
+
+- [ ] Drink timer on by default (3 min), set before or during a session (user-requested)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (`app/drink-timer-default`)
+  - Notes (2026-12-08): after a pour with the timer off, the drinker sometimes forgot to
+    drink. The drink timer now starts **on at 3:00** every session; whatever was last
+    picked (Who's joining or mid-session) is remembered as the default
+    (`src/features/session/drinkTimer.js`, `localStorage` `lasenggo.drinkTimer`,
+    `'off'` for Off). Choices everywhere (`DrinkTimerChoices`): 1 · 2 · 3 · 5 min,
+    Custom (min + sec, up to 30 min), Off. New "Drink timer" row in Session settings on
+    Who's joining; the session pill's menu became a small card with the same choices +
+    Alarm sound. Pill shows m:ss while counting. Ticks now only in the last 10s (were
+    every second), and a gentle heads-up (two soft notes + short buzz,
+    `playHeadsUp()`) at 30s left on timers of 1 min or more. Old 10/15/30/60s presets
+    are gone (Custom covers short times).
+    Follow-up (user: the phone keyboard covered the Custom fields;
+    `app/drink-timer-dial`): Custom now opens `CustomTimerDialog`, an Android-clock-
+    style dial — big mm:ss read-out (tap minutes or seconds to choose what the dial
+    sets), drag round the dial or tap a number, minutes snap to 1 (0–59), seconds to
+    5, and setting the minutes moves on to seconds by itself; arrow keys work too. No
+    keyboard. Rendered through a portal to `document.body` (the session timer dropdown
+    is CSS-transformed, which would trap a fixed overlay). Max raised to 59:55. Not yet
+    tested by the user.
+
+- [ ] Session log in a sheet on phones (user-requested)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (`app/session-log-sheet`)
+  - Notes (2026-12-08): on a phone the session log sat at the very bottom of the
+    session screen, under everything. Now a **Log** pill (with a pour-count badge)
+    in the header opens it as a bottom sheet (up to 85% of the screen, scrolls, close
+    button / backdrop / Escape). From `md` up the log stays the side panel and the Log
+    pill is hidden. `SessionLog` got an `inSheet` prop (drops its own card + heading).
+    To fit the header on a ~380px phone, "Participants" is now labelled "People", and
+    People/History collapse to icon-only below 420px (Log below 360px). Not yet tested
+    by the user.
+
+- [ ] "Last drink" card at the top of the session log (user-requested)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (`app/last-drink`)
+  - Notes (2026-12-08): `LastDrinkCard` at the top of `SessionLog` (Log sheet on phones,
+    side panel on wider screens): the most recent POUR — initial avatar, name, outcome
+    badge (green Finished / red Tapon / pulsing "Drinking…" while it's the pour waiting
+    on its outcome / grey "Not confirmed"), mL (`eventMl`) · drink name · salo for X /
+    extra shot / welcome drink, and "just now / N min ago" (+ "ran out of time" if a
+    TIMEOUT for that person was logged after it). Read-only, from the events already
+    loaded; no schema change.
+    Follow-up (what the user actually meant): the header's **Log button itself** now
+    shows the last drink once someone has poured — status mark (`LastDrinkMark`: green
+    ✓ Finished, red ✕ Tapon, pulsing dot drinking, grey dot not confirmed) + name
+    (truncates) + "· 45 mL"; plain "Log" before the first pour. Replaces the pour-count
+    badge. Both read `summarizeLastDrink()` (`src/features/session/lastDrink.js`) so they
+    agree. The card stays in the sheet for details. Not yet tested by the user.
+
+- [ ] Portion buttons always in reach + Standard by default each session (user-requested)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (`app/portion-in-reach`, `app/portion-default`)
+  - Notes (2026-12-08): on a phone the Glass & portion section sat behind the sticky
+    Pass/Pour bar. The Light / Standard / Heavy buttons now live **in the sticky bar,
+    right above Pass/Pour** (compact one-line buttons; hidden while the outcome card
+    shows; locked while the device pours). The glass row stays in the page, labelled
+    "Glass". `PourVolumeSelector` got `part` ('all' | 'glass' | 'portions') and
+    `compact`. Default: every new session starts on **Standard** — Who's joining calls
+    `usePourVolume('drink', { startAtStandard: true })` (a pick made there still
+    carries into that session), and the session screen saves Standard back when it
+    closes, so a session resumed from History starts on Standard too. Previously the
+    last pick carried over from session to session.
+    Follow-up (user: buttons too small, "Standard" truncated, and the in-page Glass row
+    ended up behind the taller bar): the bar's portion buttons are back to the full
+    two-line style (label over a big mL), and the glass moved into the same row as a
+    small cup button on the left (`withGlassButton`), which opens the glass/portion
+    editor; the in-page Glass section is gone from the session screen. Not yet tested
+    by the user.
+- [ ] Shot glass as every session's default glass (user-requested, `app/glass-default`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-08): the built-in default glass was the Double shot (60 mL) and the
+    last glass picked carried over between sessions. Now `DEFAULT_PORTIONS.drink.cupMl`
+    is the Shot glass (`SHOT_GLASS_ML` = 30, portions 10/20/30) and
+    `resetDrinkGlass()` (`portions.js`) puts the glass back to it — keeping every
+    glass's own saved portion sizes — wherever the Standard portion is reset: Who's
+    joining opening (`usePourVolume(..., { startAtStandard: true })`) and the session
+    screen closing. A different glass picked on Who's joining or mid-session still
+    applies for that session.
+    Follow-up (`app/glass-check`, user: picking the glass matters more than defaulting
+    it): Start session now opens `GlassPickDialog` ("Which glass tonight?") — big cards
+    per glass (drawn cup, size, and that glass's Light · Standard · Heavy mL); tapping one
+    saves it and starts the session (pump-clean gate still follows if needed). The glass
+    in use is highlighted ("In use"; Shot glass unless changed on Who's joining), so the
+    usual case is one tap; a typed-in "Other" size shows as "Your glass". Cancel /
+    backdrop / Escape go back.
+    Follow-up (user: show the interactive cup, add a custom size, make it fit): the
+    dialog now has a live `CupGauge` preview (L / S / H marks; tapping Light / Standard /
+    Heavy fills the cup to that portion), the glasses as a 3-column grid plus a
+    **Custom** card whose size is set with a slider and − / + (20–500 mL, 5 mL steps, no
+    keyboard; portions default via `presetsFor`), and a two-line **Start session ·
+    <glass> · <mL>** button (choosing no longer starts on tap). `CupGauge` got a
+    `heightClass` prop. Verified by Claude with a throwaway Vite build + headless Chrome:
+    no internal scroll and no horizontal overflow at 360×700 (also with Custom open) and
+    412×860.
+    Follow-up (user: the Session settings "Glass & portion" picker is now redundant):
+    removed from Who's joining. The Start step's Light / Standard / Heavy buttons now
+    also set the **starting portion** (Standard highlighted by default; button reads
+    "Start session · Shot glass · Standard 20 mL"); `onPick(cupMl, portionId)`. Portion
+    sizes per glass stay editable mid-session via the cup button. Not yet tested by the
+    user.
+- [ ] Confirm before Pass (user-requested)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (`app/pass-confirm`)
+  - Notes (2026-12-08): Pass now opens "Pass ___'s turn?" (who's next, their current
+    pass streak, and a red note if this pass reaches the house-rule limit) with Cancel
+    / Pass; Escape or backdrop cancels. Same dialog shape as the Tapon confirm. Undo
+    still works after a pass. Not yet tested by the user.
+
+- [ ] All session controls on one screen (user-requested)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (`app/one-screen-controls`)
+  - Notes (2026-12-08): Drink for them / Extra shot / Undo and the "N participants in
+    this round" line sat below the sticky bar, so a phone had to scroll. Now the sticky
+    bar stacks (flex-col): portions (glass cup + Light/Standard/Heavy), Pass/Pour
+    (py-4, was py-5), and one small row: Drink for them · Extra shot (hidden while a
+    drink awaits its outcome) · ↺ Undo pour/pass (keeps its slot, greyed out when
+    there's nothing to undo; full "by ___" in its label/tooltip). The participant
+    count moved to a badge on the header's People button ("4", "+1" when someone is
+    paused). TurnRing shrinks from 224 to 184px (name text-2xl) on screens under 820px
+    tall so the whole thing fits. Not yet tested by the user.
+
+- [ ] Session screen never scrolls as a page on phones (user-requested)
+  - Owner: fumio65 · Branch: `ble/esp32-link` (`app/one-screen-session`)
+  - Notes (2026-12-08): below `md` the session screen is exactly one viewport tall
+    (`h-[100dvh]`, overflow hidden): header on top, the controls bar (portions,
+    Pass/Pour, Drink for them / Extra shot / Undo) pinned at the bottom as a normal
+    flex item (no longer sticky/overlapping there), and only the middle (drink row,
+    status card, turn ring, timer) can scroll inside itself on very short screens. The
+    middle wrapper is `md:contents`, so tablets/desktop keep the old scrolling page with
+    the log beside it. Middle items don't shrink (`[&>*]:shrink-0`; the ring was
+    squashing into an oval). TurnRing is 160px under 700px tall, 184 under 820, else
+    224. Verified by Claude with a throwaway build in headless Chrome (manual session,
+    4 people): no page scroll and no horizontal overflow at 360×740, 360×690 (all
+    visible, nothing scrolls) and 412×860; at 360×640 only the middle scrolls 40px. Not
+    yet tested by the user.
+
+- [ ] Start screen fits one phone screen (user-requested, `app/start-fits`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-08): with the pump-cleaning banner showing, "Use without the device"
+    was below the fold. The start screen is now `min-h-[100dvh]`, and on screens under
+    760px tall (`[@media(max-height:760px)]`) the Connect circle is 176px (was 224),
+    gaps and padding tighten, and the message area's reserved height drops. Verified in
+    headless Chrome with the banner on: no scroll at 360×690 (button bottom at 633px),
+    360×640 and 412×860. Also: the banner said "connect the device to rinse" while
+    already connected; with the device linked it now says "rinse it from Menu → Clean
+    pump" (`PumpCleanBanner deviceConnected`).
+    Follow-up (user: the reminder looked too big next to a small circle): the start
+    screen uses `PumpCleanBanner compact` — one slim pill strip (icon, "Pump needs
+    cleaning", "After <session>" or "Rinse it from Menu → Clean pump", small Cleaned
+    pill) — and the circle is 240px (224px under 760px tall). Re-verified: no scroll at
+    360×690 (bottom button ends at 622px), 360×640, 412×860. Not yet tested by the
+    user.
 
 ### Integration & QA
 - [ ] Full end-to-end test: app + firmware + hardware, multiple participants, multiple

@@ -5,6 +5,7 @@ import { ActivityFeed, mergeTimeouts } from '../../shared/components/ActivityFee
 import { formatVolumeMl } from '../pour/volumeUnits'
 import { summarizeOutcomes } from '../pour/drinkOutcome'
 import { eventMl } from '../pour/portions'
+import { LastDrinkCard } from './LastDrinkCard'
 
 /** Builds the per-participant breakdown ParticipantStatBar renders: a pour
  * count per volume id, a pass count, and a total-mL estimate (count ×
@@ -97,7 +98,18 @@ function buildStats(participants, events) {
  * viewport, burying "Activity log" further down with every person
  * added. A short roster just never shows a fade/scroll at all.
  */
-export function SessionLog({ events, participants, currentParticipantId, pausedIds, pauseReasons, drinks = [] }) {
+/** `inSheet`: rendered inside the session screen's Log sheet (phones), which
+ * has its own title and chrome, so the panel's own card + heading are dropped. */
+export function SessionLog({
+  events,
+  participants,
+  currentParticipantId,
+  pausedIds,
+  pauseReasons,
+  drinks = [],
+  inSheet = false,
+  pendingEventId = null,
+}) {
   const stats = useMemo(() => {
     // UX fix: this used to pull the current participant to the front while
     // leaving everyone else at their original absolute position (so turn
@@ -122,8 +134,17 @@ export function SessionLog({ events, participants, currentParticipantId, pausedI
   const recent = mergeTimeouts(events).slice(0, 12)
 
   return (
-    <aside className="w-full rounded-2xl bg-smoke/60 p-4 ring-1 ring-smoke-light md:sticky md:top-10">
-      <h2 className="font-display text-sm font-semibold text-paper">Session log</h2>
+    <aside
+      className={
+        inSheet ? 'w-full' : 'w-full rounded-2xl bg-smoke/60 p-4 ring-1 ring-smoke-light md:sticky md:top-10'
+      }
+    >
+      {!inSheet && <h2 className="font-display text-sm font-semibold text-paper">Session log</h2>}
+
+      {/* app/last-drink: the most recent pour and how it ended. */}
+      <div className={inSheet ? '' : 'mt-3'}>
+        <LastDrinkCard events={events} pendingEventId={pendingEventId} />
+      </div>
 
       {participants.length === 0 ? (
         <p className="mt-3 text-sm text-paper-dim">No participants in this round yet.</p>

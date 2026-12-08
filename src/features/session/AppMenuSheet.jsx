@@ -5,6 +5,8 @@ import { GlassIcon } from '../../shared/components/GlassIcon'
 import { PaletteIcon } from '../../shared/components/PaletteIcon'
 import { DropletIcon } from '../../shared/components/DropletIcon'
 import { TrashIcon } from '../../shared/components/TrashIcon'
+import { BluetoothIcon } from '../../shared/components/BluetoothIcon'
+import { BellIcon } from '../../shared/components/BellIcon'
 
 /**
  * app/app-menu: everything on Who's joining that isn't about this round
@@ -27,6 +29,8 @@ export function AppMenuSheet({
   canClean,
   pumpNeedsCleaning,
   onResetData,
+  onDisconnect,
+  onAlarmSound,
 }) {
   useEffect(() => {
     if (!open) return
@@ -60,12 +64,21 @@ export function AppMenuSheet({
           disabled: !canClean,
           tag: pumpNeedsCleaning ? 'Needs cleaning' : null,
         },
-      ],
+        // app/ble-disconnect: only in device mode; opens a confirm.
+        onDisconnect && {
+          icon: BluetoothIcon,
+          label: 'Disconnect Lasenggo 3000',
+          hint: 'Log pours by hand instead',
+          onClick: onDisconnect,
+        },
+      ].filter(Boolean),
     },
     {
       title: 'App',
       items: [
         { icon: PaletteIcon, label: 'Theme', hint: 'Appearance and colors', onClick: onViewTheme },
+        // app/alarm-sounds
+        onAlarmSound && { icon: BellIcon, label: 'Alarm sound', hint: 'When the drink timer runs out', onClick: onAlarmSound },
         // app/reset-all-data: last row, red, opens a type-RESET confirm.
         onResetData && {
           icon: TrashIcon,

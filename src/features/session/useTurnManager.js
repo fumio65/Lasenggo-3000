@@ -84,8 +84,8 @@ export function useTurnManager(participants, { onEvent, passLimit = null, paused
     advanceTurn()
   }, [participants, currentIndex, passStreaks, onEvent, advanceTurn])
 
-  // Called once a POUR is confirmed (simulated today; hardware STATUS:
-  // POURED/HAS_DRINK later). app/drink-outcome: pass `{ advance: false }` to
+  // Called once a POUR is confirmed (device mode: the device answered
+  // STATUS POURED; manual mode: logged by hand). app/drink-outcome: pass `{ advance: false }` to
   // log the pour but keep the turn on this person while they drink — the
   // caller then calls `advanceTurn()` once the outcome (Finished / Left
   // some / Tapon) is recorded. The undo snapshot is still taken here, at

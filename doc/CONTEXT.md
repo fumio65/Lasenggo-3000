@@ -41,9 +41,8 @@
 - Project name finalized: **Lasenggo 3000**
 
 ## Known Issues / Blockers
-- **Firmware framework not yet chosen**: Arduino framework vs. ESP-IDF for the ESP32 —
-  needs a decision from whoever owns firmware before `fw/ble-setup` starts (affects BLE
-  library APIs used throughout firmware)
+- **Firmware framework**: decided 2026-12-08 — Arduino framework, flashed from the
+  Arduino IDE (`firmware/README.md`); see `DECISIONS.md`
 - **No components sourced yet** — hardware task `hw/source-components` blocks all other
   hardware and firmware bring-up tasks
 - **Pour volume / cup threshold constants are estimates**, not yet empirically

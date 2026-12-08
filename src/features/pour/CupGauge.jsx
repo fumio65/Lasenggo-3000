@@ -33,7 +33,7 @@ export function cupShape(cupMl) {
   return { isShot, innerBottom, innerTop, topHalf, bottomHalf, cx }
 }
 
-export function CupGauge({ ml, cupMl, marks = [], onChange, step = 5, label }) {
+export function CupGauge({ ml, cupMl, marks = [], onChange, step = 5, label, heightClass = 'h-44' }) {
   const svgRef = useRef(null)
   const dragging = useRef(false)
   const over = ml > cupMl
@@ -74,7 +74,7 @@ export function CupGauge({ ml, cupMl, marks = [], onChange, step = 5, label }) {
       aria-valuemin={onChange ? step : undefined}
       aria-valuemax={onChange ? cupMl : undefined}
       aria-valuenow={onChange ? ml : undefined}
-      className={`h-44 w-auto shrink-0 touch-none select-none ${onChange ? 'cursor-ns-resize' : ''}`}
+      className={`${heightClass} w-auto shrink-0 touch-none select-none ${onChange ? 'cursor-ns-resize' : ''}`}
       onPointerDown={(e) => {
         if (!onChange) return
         dragging.current = true

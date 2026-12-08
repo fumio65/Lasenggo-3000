@@ -8,6 +8,10 @@ import { DrinksScreen } from './features/session/DrinksScreen'
 import { StartScreen } from './features/session/StartScreen'
 import { ThemeScreen } from './features/theme/ThemeScreen'
 import { disconnectDevice } from './features/ble/connectDevice'
+import { onLinkEvent, retryReconnect, stopReconnecting, useDeviceLink } from './features/ble/deviceLink'
+import { DeviceLostDialog } from './features/ble/DeviceLostDialog'
+import { DisconnectDialog } from './features/ble/DisconnectDialog'
+import { DeviceToast } from './features/ble/DeviceToast'
 import { CleanPumpDialog } from './features/pour/CleanPumpDialog'
 import {
   clearPumpNeedsCleaning,
@@ -39,10 +43,26 @@ function App() {
   // app/session-mode: null until picked on StartScreen, which shows every
   // time the app opens. 'manual' today; 'hardware' once Bluetooth exists.
   const [mode, setMode] = useState(null)
-  // app/ble-connect: the connected device's id while in 'hardware' mode.
-  // If the device drops, the app falls back to manual for whatever comes
-  // next (agreed behavior); a session already started keeps its label.
-  const [bleDeviceId, setBleDeviceId] = useState(null)
+  // app/ble-reconnect-handling: the live link lives in deviceLink.js. If
+  // the device drops in 'hardware' mode, the app stays in device mode while
+  // DeviceLostDialog retries; only "Continue by hand" switches to manual
+  // (a session already started keeps its label either way).
+  const deviceLink = useDeviceLink()
+  const deviceDown =
+    mode === 'hardware' && (deviceLink.connection === 'reconnecting' || deviceLink.connection === 'lost')
+  // app/ble-disconnect: Menu → Disconnect confirm.
+  const [disconnectOpen, setDisconnectOpen] = useState(false)
+  // One-tap Reconnect from manual mode (session pill / top-bar pill): once
+  // the device is back, return to device mode. In manual mode nothing
+  // reconnects on its own, so a 'reconnected' event always means the user
+  // asked for it.
+  useEffect(
+    () =>
+      onLinkEvent((event) => {
+        if (event === 'reconnected') setMode((m) => (m === 'manual' ? 'hardware' : m))
+      }),
+    [],
+  )
   // app/clean-pump: null | 'open' (from the Clean pump button) | 'offer'
   // (asked right after a session ends). Needs the device; dev builds can
   // run it simulated so it's testable before the hardware exists.
@@ -65,7 +85,7 @@ function App() {
   const [personFrom, setPersonFrom] = useState(null)
   // app/reset-all-data: the Reset all data dialog (Menu -> App).
   const [resetOpen, setResetOpen] = useState(false)
-  const canClean = mode === 'hardware' || import.meta.env.DEV
+  const canClean = (mode === 'hardware' && deviceLink.connection === 'connected') || import.meta.env.DEV
 
   // UX fix: screen switches are local-state only (no router/page nav — see
   // doc/TASKS.md's Backlog "Real browser back/forward support" for the
@@ -318,14 +338,9 @@ function App() {
             setMode('manual')
             setScreen('participants')
           }}
-          onConnected={(deviceId) => {
-            setBleDeviceId(deviceId)
+          onConnected={() => {
             setMode('hardware')
             setScreen('participants')
-          }}
-          onDeviceDisconnected={() => {
-            setBleDeviceId(null)
-            setMode((m) => (m === 'hardware' ? 'manual' : m))
           }}
         />
       )}
@@ -350,6 +365,7 @@ function App() {
             onViewHistory={() => setScreen('history')}
             onRenameParticipant={renameParticipant}
             onAddParticipant={addParticipant}
+            onReconnect={retryReconnect}
           />
         </div>
       )}
@@ -457,12 +473,36 @@ function App() {
           canClean={canClean}
           onResetData={() => setResetOpen(true)}
           onChangeMode={() => {
-            disconnectDevice(bleDeviceId)
-            setBleDeviceId(null)
+            // Keep the link: the start screen shows it as connected, and
+            // only "Use without the device" lets it go.
             setMode(null)
+          }}
+          onReconnect={retryReconnect}
+          onDisconnect={() => setDisconnectOpen(true)}
+        />
+      )}
+      {deviceDown && (
+        <DeviceLostDialog
+          connection={deviceLink.connection}
+          droppedDuringPour={deviceLink.droppedDuringPour}
+          onRetry={retryReconnect}
+          onContinueByHand={() => {
+            stopReconnecting()
+            setMode('manual')
           }}
         />
       )}
+      {disconnectOpen && (
+        <DisconnectDialog
+          onCancel={() => setDisconnectOpen(false)}
+          onConfirm={() => {
+            setDisconnectOpen(false)
+            disconnectDevice()
+            setMode('manual')
+          }}
+        />
+      )}
+      <DeviceToast active={mode != null} />
       {resetOpen && (
         <ResetDataDialog
           onClose={() => setResetOpen(false)}
@@ -504,7 +544,6 @@ function App() {
       )}
       {cleanDialog && mode != null && !sessionId && (
         <CleanPumpDialog
-          deviceId={bleDeviceId}
           offer={cleanDialog === 'offer'}
           onClose={() => setCleanDialog(null)}
         />

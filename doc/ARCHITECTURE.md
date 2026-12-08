@@ -183,15 +183,25 @@ succeeds (see `src/features/sync/remoteReset.js`).
 
 ## BLE API (App ↔ ESP32)
 
-Custom GATT service, advertised as `"Lasenggo3000"`.
+Custom GATT service, advertised as `"Lasenggo3000"` (name in the advert, service UUID
+in the scan response). Commands and statuses are plain UTF-8 text.
+
+| | UUID |
+|---|---|
+| Service | `16eecd18-b969-480d-a96d-670f5652d189` |
+| COMMAND characteristic (write / write without response) | `0d367ea4-a557-4f1d-893f-be7de1d401ea` |
+| STATUS characteristic (read + notify) | `7dd618a1-113a-45d0-bac6-d5cd88991276` |
+
+Copies of this contract live in `src/features/ble/protocol.js` (app) and at the top of
+`firmware/lasenggo3000/lasenggo3000.ino` (firmware).
 
 **COMMAND characteristic (Write, App → ESP32):**
 | Command | Meaning |
 |---|---|
-| `POUR` | Trigger pour for current person at the configured volume |
+| `POUR:<ml>` | Pour `<ml>` millilitres (whole number, 1–250) for the current person. The app sends the exact mL of the selected portion (`events.ml`); the firmware turns it into pump time with its calibrated `ML_PER_SEC`. Refused with `NO_CUP` when the scale is fitted and no cup is on it; with no scale fitted it always pours |
 | `TARE` | Re-zero the load cell |
 | `STOP` | Emergency stop pump mid-pour, or end a `CLEAN` cycle early |
-| `CLEAN:<seconds>` | Run the pump continuously for `<seconds>` to rinse the pump and hose with water (app/clean-pump; the app offers 30 or 60). Ignores pour volume and cup-state rules: the user has put the intake in water and a container under the nozzle |
+| `CLEAN:<seconds>` | Run the pump continuously for `<seconds>` to rinse the pump and hose with water (app/clean-pump; the app offers 10 or 20 since the switch to the faster diaphragm pump). Ignores pour volume and cup-state rules: the user has put the intake in water and a container under the nozzle |
 
 **STATUS characteristic (Notify, ESP32 → App):**
 | Status | Meaning |
@@ -200,7 +210,8 @@ Custom GATT service, advertised as `"Lasenggo3000"`.
 | `CUP_DETECTED` | Cup placed, empty |
 | `NO_CUP` | Pour attempted, no cup — rejected |
 | `POURING` | Pump active |
-| `POURED` | Pour completed |
+| `POURED` | Pour completed — the app logs the POUR only on this |
+| `STOPPED` | Pour stopped early (`STOP`, the cup lifted mid-pour, or Bluetooth dropped) — the app logs nothing |
 | `HAS_DRINK` | Liquid confirmed (LED on) |
 | `EMPTY` | Cup emptied/removed (LED off) |
 | `CLEANING` | Clean cycle running (pump on) |

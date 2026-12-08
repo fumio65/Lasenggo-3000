@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BluetoothIcon } from '../../shared/components/BluetoothIcon'
-import { GlassIcon } from '../../shared/components/GlassIcon'
+import { DeviceStatusPill } from '../ble/DeviceStatusPill'
 import { PumpCleanBanner } from '../pour/PumpCleanBanner'
 import { usePumpCleanReminder } from '../pour/pumpCleanReminder'
 import { AppMenuSheet } from './AppMenuSheet'
+import { AlarmSoundSheet } from './AlarmSoundSheet'
+import { GlassPickDialog } from '../pour/GlassPickDialog'
+import { DrinkTimerChoices } from './DrinkTimerChoices'
+import { getDrinkTimer, setDrinkTimer } from './drinkTimer'
 import { getPeople } from '../storage/peopleQueries'
 import { VolumeInput } from '../../shared/components/VolumeInput'
 import { DrinkNameInput } from '../../shared/components/DrinkNameInput'
 import { parseVolumeToMl, volumeMlToInput } from '../pour/volumeUnits'
 import { usePourVolume } from '../pour/usePourVolume'
-import { PourVolumeSelector } from '../pour/PourVolumeSelector'
 
 // app/smooth-drag-reorder: one easing for every row slide (drag gap,
 // drop settle, arrow-button FLIP) so they all feel like the same motion.
@@ -189,6 +191,8 @@ export function ParticipantList({
   onViewTheme,
   mode,
   onChangeMode,
+  onReconnect,
+  onDisconnect,
   onCleanPump,
   canClean = false,
   onResetData,
@@ -197,17 +201,20 @@ export function ParticipantList({
   // app/app-menu: the grouped Menu sheet (History, People, Drinks, Clean
   // pump, Theme).
   const [menuOpen, setMenuOpen] = useState(false)
+  const [alarmSheetOpen, setAlarmSheetOpen] = useState(false)
+  const [pickingGlass, setPickingGlass] = useState(false)
+  const [drinkTimer, setDrinkTimerState] = useState(getDrinkTimer)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const pumpReminder = usePumpCleanReminder()
-  // app/custom-portions: set the group's portions before starting. The
-  // pick and the sizes are saved per phone, so the session screen opens
-  // with the same ones.
+  // app/custom-portions: the group's glass + portion sizes, saved per phone
+  // so the session screen opens with the same ones. app/glass-check: no
+  // picker here any more; the Start session step (GlassPickDialog) sets
+  // the glass and the starting portion (Standard unless changed there).
   const {
-    volumeId: portionId,
     setVolumeId: setPortionId,
     settings: portionSettings,
     updateSettings: setPortionSettings,
-  } = usePourVolume('drink')
+  } = usePourVolume('drink', { startAtStandard: true })
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [duplicateError, setDuplicateError] = useState(null)
@@ -593,34 +600,13 @@ export function ParticipantList({
         {/* app/app-menu: compact top bar, one row whatever gets added.
             Session history, People, Drinks, Clean pump and Theme all live
             in the Menu sheet; the dot on Menu flags the pump reminder.
-            The pill next to it is the device mode (app/session-mode):
-            green Bluetooth when the Lasenggo 3000 is connected, neutral
-            glass for manual. Tapping it goes back to the mode picker. */}
+            The pill next to it is the device connection
+            (app/ble-status-pill, see DeviceStatusPill). */}
         <header className="flex items-center justify-between gap-3">
           <h1 className="min-w-0 truncate font-display text-2xl font-semibold tracking-tight text-paper">Lasenggo</h1>
           <div className="flex shrink-0 items-center gap-2">
             {mode && onChangeMode && (
-              <button
-                type="button"
-                onClick={onChangeMode}
-                aria-label={
-                  mode === 'hardware'
-                    ? 'Mode: Lasenggo 3000 connected. Change mode'
-                    : 'Mode: manual, no device. Change mode'
-                }
-                title="Change mode"
-                className={`flex h-10 items-center gap-1.5 rounded-full pl-3 pr-2.5 text-sm font-semibold ring-1 transition active:scale-95 ${
-                  mode === 'hardware'
-                    ? 'bg-bamboo/12 text-bamboo ring-bamboo/35 hover:bg-bamboo/20'
-                    : 'bg-smoke text-paper-dim ring-smoke-light hover:bg-smoke-light hover:text-paper'
-                }`}
-              >
-                {mode === 'hardware' ? <BluetoothIcon className="h-4 w-4" /> : <GlassIcon className="h-4 w-4" />}
-                {mode === 'hardware' ? 'Connected' : 'Manual'}
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 opacity-70" aria-hidden="true">
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              </button>
+              <DeviceStatusPill mode={mode} onChangeMode={onChangeMode} onReconnect={onReconnect} />
             )}
             <button
               type="button"
@@ -650,7 +636,10 @@ export function ParticipantList({
           canClean={canClean}
           pumpNeedsCleaning={pumpReminder != null}
           onResetData={onResetData}
+          onDisconnect={mode === 'hardware' ? onDisconnect : null}
+          onAlarmSound={() => setAlarmSheetOpen(true)}
         />
+        {alarmSheetOpen && <AlarmSoundSheet onClose={() => setAlarmSheetOpen(false)} />}
 
         {/* app/pump-clean-reminder: shown until a rinse finishes after a
             session that poured with the device and skipped cleaning. */}
@@ -831,6 +820,21 @@ export function ParticipantList({
             />
           </div>
 
+          {/* app/drink-timer-default: how long each person gets to drink
+              after a pour before the alarm. On by default (3 min); saved as
+              the default for next time, same setting as the session
+              screen's timer menu. */}
+          <div className="space-y-1.5">
+            <p className="text-xs text-paper-dim">Drink timer</p>
+            <DrinkTimerChoices
+              value={drinkTimer}
+              onChange={(s) => {
+                setDrinkTimerState(s)
+                setDrinkTimer(s)
+              }}
+            />
+          </div>
+
           {/* app/drink-tracking: what's being poured tonight — optional,
               manual log only (no depletion math from pours). Logged once
               here at Start Session, then the running session can log a
@@ -880,28 +884,31 @@ export function ParticipantList({
             )}
           </div>
 
-          {/* app/custom-portions: the portion each pour starts on, plus
-              Customize (cup editor). Changeable any time mid-session too. */}
-          <div className="space-y-1.5">
-            <p className="text-xs text-paper-dim">Glass &amp; portion</p>
-            <PourVolumeSelector
-              volumeId={portionId}
-              onChange={setPortionId}
-              settings={portionSettings}
-              onChangeSettings={setPortionSettings}
-              kind="drink"
-            />
-          </div>
         </section>
 
+        {/* app/glass-check: Start session asks which glass first (it sets
+            how much each pour is); tapping a glass starts the session. */}
         <button
           type="button"
-          onClick={handleStart}
+          onClick={() => setPickingGlass(true)}
           disabled={participants.length < 2 || startingSession || drinkVolumeMissing}
           className="w-full rounded-xl bg-ember px-4 py-3 font-display text-lg font-semibold text-on-ember transition active:scale-[0.98] disabled:opacity-30"
         >
           {startingSession ? 'Starting…' : 'Start session'}
         </button>
+        {pickingGlass && (
+          <GlassPickDialog
+            settings={portionSettings}
+            onCancel={() => setPickingGlass(false)}
+            onPick={(cupMl, portionId) => {
+              setPickingGlass(false)
+              // Saved before starting, so the session screen opens with them.
+              if (cupMl !== portionSettings.cupMl) setPortionSettings({ ...portionSettings, cupMl })
+              setPortionId(portionId)
+              handleStart()
+            }}
+          />
+        )}
       </div>
     </div>
   )

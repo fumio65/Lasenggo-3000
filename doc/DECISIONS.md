@@ -5,6 +5,96 @@ Add new entries at the top (most recent first).
 
 ---
 
+### Glass is confirmed at Start session, not just defaulted
+**Decision** (2026-12-08): every session starts on the Shot glass, and Start session
+always shows "Which glass tonight?" with each glass's portions; tapping a glass starts
+the session. The glass in use is pre-highlighted (one tap for the usual case).
+**Why**: the glass sets how many mL the pump pours. A silently wrong glass (e.g. Double
+shot portions, Heavy = 50 mL, poured into a 30 mL shot glass) overflows on the table. A
+default alone hides that mistake; a one-tap check at the start makes the group look at
+it. Pre-highlighting (rather than forcing a fresh pick) keeps it fast; switch to "nothing
+selected" if mix-ups still happen.
+
+---
+
+### Drink timer: on by default at 3 minutes, remembered
+**Decision** (2026-12-08): the drink timer starts on at 3:00 for every session instead
+of off; the last choice (on Who's joining or mid-session) becomes the default. Presets
+are 1/2/3/5 min + Custom + Off (replacing 10/15/30/60 s). It ticks only in the last 10
+seconds and gives one gentle heads-up at 30 seconds left before the alarm.
+**Why**: with the timer off, a drinker could forget their drink and the round stalled
+on the outcome card. 3 minutes is a relaxed drinking pace, not a race; groups that
+want faster or no timer set it once and it sticks. Ticking every second suited 15-second
+timers but would be grating for 3 minutes, so it now only builds tension at the end;
+the 30-second heads-up gives a polite warning before the loud repeating alarm.
+
+---
+
+### Bluetooth drop: retry, then ask (not silent switch to manual)
+**Decision** (2026-12-08, `ble/esp32-link`): when the Lasenggo 3000 drops in device
+mode, the app stays in device mode, pauses Pour, and shows a dialog while it retries the
+same device for ~20s. If that fails it asks: Try again, or Continue by hand. Only the
+latter switches to manual. This replaces the earlier agreed behavior (a drop silently
+switched the app to manual). Also: auto-connect to the last device on launch (Android),
+a live connection pill, a reconnect toast + vibration, and a Disconnect menu item.
+**Why**: the user asked for better connect/disconnect UX and picked this option. A
+silent switch made Pour change meaning mid-round (from a real pour to a hand-logged
+one) without anyone choosing it, and there was no way back to the device short of
+leaving the session. Most drops at a table are brief (phone pocketed, someone walks
+off), so a short automatic retry usually fixes it with no decision needed. The drop
+message lives in the dialog, not a toast, at the user's request.
+
+---
+
+### Pump swapped: 385 12V diaphragm pump instead of the peristaltic one
+**Decision** (recorded 2026-12-08): the build now uses a "385" 12V DC diaphragm water
+pump (rated 1.8 L/min, 0.25 A, 1 m lift) in place of the INTLLAB peristaltic pump.
+**Why**: the team's hardware choice; recorded so the firmware's flow rate and the
+earlier peristaltic entry below aren't read as current.
+**Impact**:
+- Flow is ~25× faster (≈30 mL/s vs ≈1.2 mL/s), so a 30 mL pour is about one
+  second of pump time. `ML_PER_SEC` must be calibrated with this pump, and very
+  short pours are sensitive to motor spin-up.
+- **Food safety is no longer guaranteed by the design.** In a diaphragm pump the
+  drink touches the pump's own diaphragm and valves, not just silicone tubing, and
+  this one is sold for showers, fish tanks and plant watering, with no food-grade or
+  alcohol rating. This reverses the "Pump type: peristaltic" entry's reasoning and
+  `PRD.md`'s "no metal-liquid contact in the pump" constraint. Open question for the
+  team: keep it for prototyping only, or go back to a food-safe pump for real use.
+- Clean pump rinse options cut from 30/60 s to 10/20 s (a 10 s rinse is ~300 mL).
+- A diaphragm pump can let liquid siphon through when it's off if the bottle sits
+  above the outlet; keep the bottle lower than the spout.
+
+---
+
+### ESP32 link: Arduino IDE firmware, `POUR:<ml>`, and log only on `POURED`
+**Decision** (2026-12-08, `ble/esp32-link`):
+- Firmware is one Arduino-framework sketch (`firmware/lasenggo3000/`), flashed from the
+  Arduino IDE, using the ESP32 core's built-in BLE library plus HX711 (Bogdan Necula)
+  and Adafruit NeoPixel. Parts not wired yet are switched off with `USE_SCALE` /
+  `USE_LED_RING`, so the relay + pump work alone.
+- `POUR` carries the amount: `POUR:<ml>`. The firmware turns mL into pump time with its
+  own calibrated `ML_PER_SEC`.
+- New status `STOPPED` for a pour that ended early (Stop button, cup lifted, Bluetooth
+  dropped).
+- The app logs a POUR only when the device answers `POURED`. `NO_CUP`, `STOPPED`, no
+  answer, or a dropped connection log nothing and keep the turn where it is.
+- Without a scale, the ESP32 can't see the cup, so it always pours.
+
+**Why**:
+- Arduino over ESP-IDF: the user picked the Arduino IDE; one sketch and two libraries is
+  the least setup for a single-station device, and the BLE needs here are small.
+- `POUR:<ml>`: since `app/custom-portions` every pour has its own exact mL per glass,
+  not three fixed sizes, so a bare `POUR` "at the configured volume" would need a
+  second command to set the volume first. Putting the mL in the command keeps it one
+  write, and keeps calibration on the device, where the pump is.
+- Logging only on `POURED`: the event log should record drinks that actually went into
+  the cup. A refused or stopped pour isn't a drink.
+- `STOPPED` as its own status: otherwise a stopped pour would look like `POURED` and be
+  logged with an amount that was never poured.
+
+---
+
 ### Hardware component sourcing: specific product picks (Shopee)
 **Decision**: Locked in exact product/variant picks for the remaining hardware on the
 `PRD.md` components table:

@@ -122,6 +122,15 @@ lightness/chroma there rather than hand-picking hex values. One deliberate anima
 hover effects (see the `TurnRing` turn-handoff animation and the
 `SessionLog` FLIP-animated reordering as the two existing examples).
 
+## Firmware
+
+ESP32 firmware lives in `firmware/lasenggo3000/lasenggo3000.ino` (Arduino IDE; setup,
+wiring and calibration in `firmware/README.md`). Claude can't compile it in a session
+(the Arduino/ESP32 toolchain download isn't reachable), so the user's Arduino IDE
+compile + flash is the test. The Bluetooth contract exists in three copies:
+`doc/ARCHITECTURE.md` (BLE API), `src/features/ble/protocol.js`, and the top of the
+sketch. Change all three together.
+
 ## Current state (as of 2026-10-11)
 
 Branch `design/night-market-theme` has a large, **uncommitted** UI/UX
@@ -327,3 +336,97 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   installed outside the repo (not a project dependency). Environment
   quirk: `npx cap sync android` fails without TypeScript installed
   (`capacitor.config.ts`). Updated `doc/TASKS.md`, `doc/DECISIONS.md`.
+- 2026-12-08 — New branch `ble/esp32-link` (from `main` after PR #30): connects the app
+  to the ESP32. Added `firmware/` (first sketch + README), `src/features/ble/protocol.js`
+  and `deviceLink.js`; real Pour (`POUR:<ml>`, logged only on `POURED`, Stop button,
+  NO_CUP/STOPPED notices, live status pill) and real Clean pump. BLE contract changed:
+  `POUR:<ml>` and new `STOPPED`, UUIDs defined. Updated `doc/ARCHITECTURE.md`,
+  `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/CONTEXT.md`. Environment quirks found: in
+  device-bridge sessions git needs folder delete permission (it deletes its own lock
+  files), and the bridge's Linux git sees CRLF line endings as changes unless run with
+  `git -c core.autocrlf=true`.
+- 2026-12-08 — Same branch (`ble/esp32-link`): Bluetooth connect/disconnect UX pass
+  (behavior change). A drop no longer switches to manual silently: `DeviceLostDialog`
+  retries ~20s, then Try again / Continue by hand. Added auto-connect on launch
+  (Android), `DeviceStatusPill`, reconnect toast + vibration (`DeviceToast`), and Menu →
+  Disconnect (`DisconnectDialog`). Connection state lives in `deviceLink.js`
+  (`connection`); new BLE code should read it from `useDeviceLink()` rather than keep
+  its own copy, and pass `handleDisconnected` to every `BleClient.connect`. Also
+  recorded: pump swapped to a 385 diaphragm pump (30 mL/s, calibrated), Clean pump
+  options now 10/20 s. Updated `doc/TASKS.md`, `doc/DECISIONS.md`.
+- 2026-12-08 — Follow-up, same branch: one-tap Reconnect from manual mode (session
+  status pill + top-bar `DeviceStatusPill`) after "Continue by hand" or a disconnect;
+  App returns to device mode on deviceLink's 'reconnected' event. Updated
+  `doc/TASKS.md`.
+- 2026-12-08 — Bug fix + UX, same branch: Connect failed on Android right after
+  allowing the turn-on-Bluetooth prompt (adapter checked before the radio was up); now
+  waits. Bluetooth off is a calm start-screen state with Turn on Bluetooth (phone) or
+  instructions (browser), and the screen continues once it's on; the lost-device dialog
+  detects Bluetooth off too. Helpers in `connectDevice.js`: `isBluetoothOn`,
+  `turnOnBluetooth`, `watchForBluetoothOn`, `openBluetoothSettings`. Updated
+  `doc/TASKS.md`.
+- 2026-12-08 — Bug fixes, same branch: the Connected pill no longer disconnects (start
+  screen shows the kept link); a deliberate disconnect no longer triggers a phantom
+  reconnect (late web disconnect callback), which had broken one-tap Reconnect. Rule
+  for future BLE code: clear `deviceLink`'s link state before calling
+  `BleClient.disconnect`, never after. Updated `doc/TASKS.md`.
+- 2026-12-08 — UI, same branch: session screen's device status is now a card
+  (`src/features/ble/SessionDeviceStatus.jsx`) instead of a one-line pill. Updated
+  `doc/TASKS.md`.
+- 2026-12-08 — Layout fix, same branch: the session screen's mobile grid had an
+  implicit column, so one wide item (the status card's Reconnect state) widened every
+  row past a phone screen on Chrome Android. Now `grid-cols-[minmax(0,1fr)]` + `min-w-0`.
+  Lesson: any CSS grid in this app needs `minmax(0,1fr)` columns at every breakpoint,
+  and new rows should let text wrap or truncate inside a `min-w-0` parent.
+- 2026-12-08 — New feature, same branch: `app/timer-alarm` (louder time's-up siren +
+  vibration). New dependency `@capacitor/haptics`; any new vibration should use
+  `src/shared/vibrate.js`, not navigator.vibrate directly (unreliable in the Android
+  WebView). Updated `doc/TASKS.md`.
+- 2026-12-08 — Follow-ups to `app/timer-alarm`, same branch: the alarm repeats until
+  the outcome or a Stop alarm button (2-minute cap), and `app/alarm-sounds` adds 7
+  selectable synthesized sounds (`AlarmSoundSheet`, Menu → Alarm sound and the drink
+  timer menu). Add new sounds to `ALARM_SOUNDS` + `PATTERNS` in `playBuzzer.js`; keep
+  one cycle under ~2.5s so it fits the 3.2s repeat. Updated `doc/TASKS.md`.
+- 2026-12-08 — Behavior change, same branch: `app/drink-timer-default` (drink timer on
+  by default at 3:00, remembered; 1/2/3/5 min + Custom + Off on Who's joining and in
+  session; ticks only last 10s; heads-up at 30s). Use `drinkTimer.js` /
+  `DrinkTimerChoices` for any new timer UI. Updated `doc/TASKS.md`, `doc/DECISIONS.md`.
+- 2026-12-08 — UX, same branch: `app/session-log-sheet` (session log behind a Log pill
+  + bottom sheet on phones; side panel unchanged from md up; header pill labels collapse
+  below 420px). Updated `doc/TASKS.md`.
+- 2026-12-08 — UX, same branch: `app/drink-timer-dial` (Custom drink timer is a clock
+  dial dialog, no keyboard). Lesson: a full-screen dialog opened from inside a
+  dropdown/sheet that uses a CSS transform must render through `createPortal(...,
+  document.body)`, or `fixed` positions relative to the transformed parent. Prefer
+  dials, steppers or chips over number fields for values set mid-session on a phone.
+  Updated `doc/TASKS.md`.
+- 2026-12-08 — New feature, same branch: `app/last-drink` ("Last drink" card at the top
+  of the session log). Updated `doc/TASKS.md`.
+- 2026-12-08 — Behavior change, same branch: portion buttons moved into the sticky
+  Pass/Pour bar (`app/portion-in-reach`); each session starts on Standard
+  (`app/portion-default`, was "last pick carries over"). Anything that must always be
+  reachable on the session screen belongs in that sticky bar, not further down the page.
+  Updated `doc/TASKS.md`.
+- 2026-12-08 — Same branch: portion buttons full size again with the glass as a cup
+  button in the same sticky row; `app/pass-confirm` (Pass asks first). Updated
+  `doc/TASKS.md`.
+- 2026-12-08 — Same branch: `app/one-screen-controls` (stand-in pills + Undo in the
+  sticky bar, participant count as a People badge, TurnRing 184px on short screens).
+  Updated `doc/TASKS.md`.
+- 2026-12-08 — Behavior change, same branch: `app/glass-default` (each session starts
+  on the Shot glass, 30 mL, alongside Standard). Updated `doc/TASKS.md`.
+- 2026-12-08 — New step, same branch: `app/glass-check` (Start session → "Which glass
+  tonight?" `GlassPickDialog`; tapping a glass starts). Updated `doc/TASKS.md`,
+  `doc/DECISIONS.md`.
+- 2026-12-08 — Same branch: Who's joining no longer has a Glass & portion picker; the
+  Start session glass step sets glass + starting portion. Updated `doc/TASKS.md`.
+- 2026-12-08 — Layout, same branch: `app/one-screen-session` (phones: session screen is
+  one 100dvh screen, controls pinned at the bottom, only the middle may scroll).
+  Process note: layout changes can be checked without the user by building a throwaway
+  entry (a temp `*-preview.html` + `src/*-preview.jsx` + `vite.preview.config.js` with
+  its own outDir), staging the output into the container, and screenshotting it with
+  Python Playwright + `/usr/bin/google-chrome` at phone sizes; delete the temp files
+  afterwards. Updated `doc/TASKS.md`.
+- 2026-12-08 — Layout, same branch: `app/start-fits` (start screen fits one phone screen;
+  shorter-screen sizes via `[@media(max-height:760px)]`). Use 100dvh, not 100vh /
+  min-h-screen, for full-screen phone layouts. Updated `doc/TASKS.md`.

@@ -54,8 +54,11 @@ export const CUP_SIZES = {
 
 // Settings per kind: the glass in use, the Custom mL, and each glass's own
 // presets (`cups`, keyed by glass mL; filled in only once changed).
+// app/glass-default: every session starts on the Shot glass (30 mL).
+export const SHOT_GLASS_ML = 30
+
 export const DEFAULT_PORTIONS = {
-  drink: { cupMl: 60, custom: 40, cups: {} },
+  drink: { cupMl: SHOT_GLASS_ML, custom: 40, cups: {} },
   chaser: { cupMl: 240, custom: 120, cups: {} },
 }
 
@@ -121,6 +124,17 @@ export function loadPortions(kind = 'drink') {
   } catch {
     return { ...defaults, cups: {} }
   }
+}
+
+/** app/glass-default: put the drink glass back to the Shot glass, keeping
+ * every glass's own saved portion sizes. Called when Who's joining opens
+ * and when a session closes, so each session starts on the Shot glass. */
+export function resetDrinkGlass() {
+  const current = loadPortions('drink')
+  if (current.cupMl === SHOT_GLASS_ML) return current
+  const next = { ...current, cupMl: SHOT_GLASS_ML }
+  savePortions('drink', next)
+  return next
 }
 
 export function savePortions(kind, portions) {

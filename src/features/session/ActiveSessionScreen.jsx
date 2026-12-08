@@ -5,7 +5,7 @@ import { TurnRing } from './TurnRing'
 import { SessionLog } from './SessionLog'
 import { ParticipantManagerSheet } from './ParticipantManagerSheet'
 import { usePourVolume } from '../pour/usePourVolume'
-import { eventMl } from '../pour/portions'
+import { eventMl, resetDrinkGlass, saveSelectedPortion } from '../pour/portions'
 import { BackIcon } from '../../shared/components/BackIcon'
 import { HistoryIcon } from '../../shared/components/HistoryIcon'
 import { PeopleIcon } from '../../shared/components/PeopleIcon'
@@ -16,7 +16,9 @@ import { SwitchIcon } from '../../shared/components/SwitchIcon'
 import { TimerIcon } from '../../shared/components/TimerIcon'
 import { PourVolumeSelector } from '../pour/PourVolumeSelector'
 import { markPumpUsed } from '../pour/pumpCleanReminder'
-import { playBuzzer, playTick, primeAudio } from '../../shared/playBuzzer'
+import { playHeadsUp, playTick, primeAudio, startAlarm } from '../../shared/playBuzzer'
+import { formatClock, formatDuration, getDrinkTimer, setDrinkTimer } from './drinkTimer'
+import { DrinkTimerChoices } from './DrinkTimerChoices'
 import {
   logEvent,
   deleteEvent,
@@ -38,6 +40,14 @@ import { VolumeInput } from '../../shared/components/VolumeInput'
 import { parseVolumeToMl, volumeMlToInput } from '../pour/volumeUnits'
 import { DrinkNameInput } from '../../shared/components/DrinkNameInput'
 import { leftMlFor } from '../pour/drinkOutcome'
+import { pourOnDevice, stopDevice, useDeviceLink } from '../ble/deviceLink'
+import { SessionDeviceStatus } from '../ble/SessionDeviceStatus'
+import { AlarmSoundSheet } from './AlarmSoundSheet'
+import { BellIcon } from '../../shared/components/BellIcon'
+import { LogIcon } from '../../shared/components/LogIcon'
+import { compactVolumeText } from '../../shared/formatNumber'
+import { LAST_DRINK_STATUS_LABEL, summarizeLastDrink } from './lastDrink'
+import { LastDrinkMark } from './LastDrinkMark'
 
 /**
  * Active session screen.
@@ -45,14 +55,13 @@ import { leftMlFor } from '../pour/drinkOutcome'
  * Pass advances turn order for real (`app/turn-manager`) and logs a PASS
  * event row to local SQLite (`app/local-event-logging`).
  *
- * Pour (`app/simulate-pour`) is also live, but simulated: there's no ESP32
- * yet (`app/ble-connect`/`app/ble-commands`/`app/ble-status-subscription`
- * are all still unstarted in TASKS.md), so `handlePour` stands in for the
- * real BLE round-trip with a fixed ~900ms delay before calling
- * `onPourConfirmed` — everything downstream of that (turn advance, event
- * logging, undo, session log, history) is the same code path the real
- * hardware will drive later. The status pill says "Simulated" rather than
- * faking a connection, so this build is never mistaken for hardware-ready.
+ * Pour (ble/esp32-link): in device mode it sends `POUR:<ml>` to the
+ * Lasenggo 3000 and only calls `onPourConfirmed` once the device answers
+ * `POURED`; `NO_CUP` / `STOPPED` / a dropped connection show a notice and
+ * log nothing. In manual mode the pour was done by hand, so it's logged
+ * right away. Everything downstream (turn advance, event logging, undo,
+ * session log, history) is the same either way. The status pill shows the
+ * device's live STATUS.
  */
 export function ActiveSessionScreen({
   participants,
@@ -64,6 +73,7 @@ export function ActiveSessionScreen({
   onViewHistory,
   onRenameParticipant,
   onAddParticipant,
+  onReconnect,
 }) {
   // UX pass: live session log, shown in the SessionLog side panel — replaces
   // the old plain debug "events logged this session: N" readout with
@@ -444,16 +454,33 @@ export function ActiveSessionScreen({
   // once the next action happens, since the snapshot below is one-level too).
   const [lastEvent, setLastEvent] = useState(null)
 
-  // app/simulate-pour: no ESP32/BLE yet (hardware isn't built — TASKS.md),
-  // but the full Pour flow (turn advance, event logging, undo, session log,
-  // history) is otherwise done and untestable without it. Rather than wait
-  // on hardware, Pour is enabled here against a simulated ~900ms "pouring"
-  // delay instead of a real BLE round-trip, so the UI/data flow can be
-  // exercised end-to-end now. Swap this for the real `app/ble-commands` +
-  // `app/ble-status-subscription` round-trip later — `onPourConfirmed`
-  // itself (useTurnManager) and the event-logging `onEvent` callback below
-  // don't change, only what triggers the confirmation does.
+  // True while the device is pouring (device mode), from POUR sent until
+  // the device answers. Pass and the stand-in pills wait; Pour turns into
+  // Stop.
   const [isPouring, setIsPouring] = useState(false)
+  // ble/esp32-link: the live device connection ({ deviceId, status }), and
+  // a one-line notice when a pour didn't happen (no cup, stopped, lost
+  // connection). Cleared by the next Pour/Pass or a tap on it.
+  const deviceLink = useDeviceLink()
+  const [pourNotice, setPourNotice] = useState(null)
+  // app/ble-reconnect-handling: while the device is away (App shows the
+  // reconnect dialog) Pour waits; "Continue by hand" switches App to
+  // manual, and this says so once, since Pour changes meaning.
+  const deviceAway = mode === 'hardware' && deviceLink.connection !== 'connected'
+  // After "Continue by hand": the device is still known, so the status pill
+  // offers a one-tap Reconnect without leaving the round (App switches back
+  // to device mode once it's back).
+  const canQuickReconnect = mode === 'manual' && Boolean(deviceLink.lastDeviceId) && Boolean(onReconnect)
+  const prevModeRef = useRef(mode)
+  useEffect(() => {
+    if (prevModeRef.current === 'hardware' && mode === 'manual') {
+      setPourNotice({
+        tone: 'warn',
+        text: 'Continuing by hand: Pour now logs drinks poured by hand. Tap Reconnect above when the device is back.',
+      })
+    }
+    prevModeRef.current = mode
+  }, [mode])
 
   // app/drink-outcome: a pour only proves the drink went into the cup. After
   // each pour the turn stays on that person until someone records what
@@ -471,6 +498,9 @@ export function ActiveSessionScreen({
   // out rather than drunk and is easy to hit by mistake next to Finished.
   // Finished stays one tap: it's the common case.
   const [confirmingTapon, setConfirmingTapon] = useState(false)
+  // app/pass-confirm: Pass asks first, so a stray tap doesn't skip someone's
+  // turn (Undo exists, but sits further down the page).
+  const [confirmingPass, setConfirmingPass] = useState(false)
   // app/stand-in-drink: which "someone else drinks" picker is open —
   // 'salo' (Drink for them) or 'extra' (Extra shot) — or null.
   const [standInPicker, setStandInPicker] = useState(null)
@@ -627,6 +657,16 @@ export function ActiveSessionScreen({
   // selector changes.
   const { volumeId, setVolumeId, ml: pourMl, settings: portionSettings, updateSettings: setPortionSettings } =
     usePourVolume('drink')
+  // app/portion-default + app/glass-default: the next session starts on
+  // Standard in the Shot glass again, even one resumed from History (which
+  // skips Who's joining).
+  useEffect(
+    () => () => {
+      saveSelectedPortion('drink', 'standard')
+      resetDrinkGlass()
+    },
+    [],
+  )
   const volumeIdRef = useRef(volumeId)
   volumeIdRef.current = volumeId
   // app/custom-portions: the exact mL of the selected portion, logged on
@@ -698,8 +738,27 @@ export function ActiveSessionScreen({
   // absolute-positioned, non-layout-shifting pattern already used for the
   // "+N more queued" dropdown, since a toggle like this shouldn't nudge
   // TurnRing around every time it's opened either.
-  const [timerSeconds, setTimerSeconds] = useState(null)
+  // app/drink-timer-default: on by default (3:00), and the last pick (here
+  // or on Who's joining) is remembered as the default for next session.
+  const [timerSeconds, setTimerSeconds] = useState(getDrinkTimer)
+  function changeTimer(seconds) {
+    primeAudio()
+    setTimerSeconds(seconds)
+    setDrinkTimer(seconds)
+  }
   const [timerPickerOpen, setTimerPickerOpen] = useState(false)
+  // app/alarm-sounds: the Alarm sound sheet, from the drink timer menu.
+  const [alarmSheetOpen, setAlarmSheetOpen] = useState(false)
+  // app/session-log-sheet
+  const [logOpen, setLogOpen] = useState(false)
+  useEffect(() => {
+    if (!logOpen) return undefined
+    const onKey = (e) => e.key === 'Escape' && setLogOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [logOpen])
+  // app/last-drink: shown on the header's Log button.
+  const lastDrink = summarizeLastDrink(events, pendingPour?.eventId ?? null)
   // app/drink-timer: the timer times the *drinking*, not the Pour/Pass
   // decision (user's call). It sits at the full duration while someone
   // decides, starts counting once their pour lands (pendingPour set), and
@@ -731,13 +790,28 @@ export function ActiveSessionScreen({
     // Only while counting: a reset back to full (new pour, outcome, Undo)
     // also changes the seconds, and shouldn't make a sound.
     if (!timerRunning || timerSeconds == null || timerSecondsLeft == null || timerSecondsLeft <= 0) return
+    // app/drink-timer-default: silent until the last 10 seconds (ticking
+    // through a 3-minute timer would be unbearable), plus one gentle
+    // heads-up at 30s left on timers of a minute or more.
+    if (timerSecondsLeft === 30 && timerSeconds >= 60) playHeadsUp()
+    if (timerSecondsLeft > 10) return
     playTick(timerSecondsLeft % 2 === 1, timerSecondsLeft <= 5)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timerSecondsLeft, timerSeconds])
 
+  // app/timer-alarm (repeat): once time's up, the alarm keeps going until
+  // the outcome is recorded (Finished / Tapon clear the pour, which resets
+  // the timer) or someone taps Stop alarm, which silences it for this pour
+  // only. Derived, not stored: on while expired and not silenced.
+  const [silencedAlarmKey, setSilencedAlarmKey] = useState(null)
+  const alarmOn = timerExpired && silencedAlarmKey !== timerKey
+  useEffect(() => {
+    if (!alarmOn) return undefined
+    return startAlarm()
+  }, [alarmOn])
+
   useEffect(() => {
     if (!timerExpired) return
-    playBuzzer()
     // app/turn-timer (timeout log): record in the Activity log that this
     // person's time ran out. Once per expiry: `expired` only flips true
     // once per turn (see useTurnTimer). Read through refs so this effect
@@ -752,28 +826,25 @@ export function ActiveSessionScreen({
     }
   }, [timerExpired])
 
-  // app/simulate-pour: stands in for the real BLE round-trip (send POUR
-  // command -> wait for STATUS: POURED) until `app/ble-commands` +
-  // `app/ble-status-subscription` exist. Guarded by `isPouring` so a
-  // double-click can't fire two pours for the same turn.
+  // ble/esp32-link: device mode sends POUR:<ml> and waits for the device's
+  // answer before anything is logged; manual mode logs straight away.
+  // Guarded by `isPouring` so a double-tap can't fire two pours.
   // app/stand-in-drink: `kind` is null for an ordinary pour on the current
   // person's own turn, or 'salo'/'extra' when `drinker` is someone else
   // drinking while it's still the current person's turn (see
   // useTurnManager's onStandInPour). Same pour/outcome flow either way.
   function startPour(drinker, kind = null) {
-    if (isPouring || pendingPour || !current || !drinker) return
-    // app/pump-clean-reminder: drink has now been through the pump (device
-    // mode only; manual pours never touch it).
-    markPumpUsed(mode, sessionName, sessionId)
+    if (isPouring || pendingPour || !current || !drinker || deviceAway) return
     const pourer = drinker
     const turnOwner = current
-    pourSeqRef.current += 1
-    const key = pourSeqRef.current
-    setIsPouring(true)
-    // app/session-mode: manual mode logs a pour done by hand, so there's
-    // nothing to wait for; the ~900ms "Pouring…" delay only stands in for
-    // the device's pump, until real Bluetooth replaces it.
-    setTimeout(() => {
+    setPourNotice(null)
+
+    const confirm = () => {
+      // app/pump-clean-reminder: drink has now been through the pump (device
+      // mode only; manual pours never touch it).
+      markPumpUsed(mode, sessionName, sessionId)
+      pourSeqRef.current += 1
+      const key = pourSeqRef.current
       setPendingPour({
         participant: pourer,
         kind,
@@ -786,8 +857,36 @@ export function ActiveSessionScreen({
       })
       if (kind) onStandInPour(pourer, kind)
       else onPourConfirmed({ advance: false })
-      setIsPouring(false)
-    }, mode === 'manual' ? 0 : 900)
+    }
+
+    // app/session-mode: manual mode logs a pour done by hand.
+    if (mode !== 'hardware') {
+      confirm()
+      return
+    }
+
+    setIsPouring(true)
+    pourOnDevice(pourMlRef.current)
+      .then((result) => {
+        setIsPouring(false)
+        if (result === 'POURED') confirm()
+        else if (result === 'NO_CUP') {
+          setPourNotice({ tone: 'warn', text: 'No cup on the Lasenggo 3000. Put a cup down, then tap Pour again.' })
+        } else {
+          setPourNotice({ tone: 'info', text: 'Pour stopped. Nothing was logged; tap Pour to try again.' })
+        }
+      })
+      .catch((err) => {
+        setIsPouring(false)
+        console.error('Pour failed', err)
+        setPourNotice({
+          tone: 'warn',
+          text:
+            err?.message === 'timeout'
+              ? 'The Lasenggo 3000 didn’t answer. Nothing was logged.'
+              : 'Couldn’t reach the Lasenggo 3000. Nothing was logged.',
+        })
+      })
   }
 
   function handlePour() {
@@ -798,6 +897,17 @@ export function ActiveSessionScreen({
     const kind = standInPicker
     setStandInPicker(null)
     if (kind) startPour(drinker, kind)
+  }
+
+  // app/pass-confirm: who's up after the current person (skipping paused
+  // people), for the Pass confirm's "it's ___'s turn next".
+  function nextActiveName() {
+    if (!participants.length) return null
+    for (let i = 1; i <= participants.length; i++) {
+      const p = participants[(currentIndex + i) % participants.length]
+      if (!pausedIds.has(p.id)) return p.name
+    }
+    return null
   }
 
   // Who can step in: anyone in the round except the person whose turn it is.
@@ -977,18 +1087,30 @@ export function ActiveSessionScreen({
   }
 
   return (
-    <div className="min-h-screen bg-ink px-6 py-10 text-paper">
+    // app/one-screen-session: on phones the screen is exactly one viewport
+    // tall (100dvh, follows the browser bar) and never scrolls as a page:
+    // header on top, the controls bar pinned at the bottom, and only the
+    // middle (drink row, status, turn ring, timer) scrolls if a very short
+    // screen can't fit it. From md up it's the normal scrolling page with
+    // the log beside it.
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-ink px-6 pt-5 text-paper md:block md:h-auto md:min-h-screen md:overflow-visible md:py-10">
       {/* UX pass: wider on desktop/tablet so the session log has real room
           beside the turn ring; the two columns stack (log below) on a
-          phone-width viewport, which is this app's primary target. */}
-      <div className="mx-auto grid max-w-3xl gap-8 md:grid-cols-[minmax(0,1fr)_280px] md:items-start">
-        <div className="flex flex-col items-center gap-7">
+          phone-width viewport, which is this app's primary target.
+          Mobile needs its column capped too (grid-cols-[minmax(0,1fr)]):
+          an implicit grid column grows to its widest item's min-content,
+          and on Chrome Android that widened every w-full row past the
+          screen (seen with the status card's Reconnect state). */}
+      <div className="mx-auto grid min-h-0 w-full max-w-3xl flex-1 grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-[minmax(0,1fr)_280px] md:items-start">
+        <div className="flex min-h-0 min-w-0 flex-col items-center gap-4 md:gap-7">
           {/* app/session-screen-layout: one header style. Back is a round
               icon button (the usual mobile back affordance, and it leaves
               room for the other two on a 360px phone); Participants and
               History are matching pills with icons, same height, all
-              vertically centered on one row. Below 360px wide the pill
-              labels collapse to icons (still read by screen readers). */}
+              vertically centered on one row. app/session-log-sheet added a
+              Log pill (phones only); to fit, People/History collapse to
+              icons below 420px and Log below 360px (labels still read by
+              screen readers). */}
           <div className="flex w-full items-center justify-between gap-2">
             <button
               type="button"
@@ -1000,27 +1122,70 @@ export function ActiveSessionScreen({
               <BackIcon />
             </button>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              {/* app/session-log-sheet: on phones the log lives behind this
+                  button (a bottom sheet) instead of at the very bottom of
+                  the page. Hidden from md up, where the log is the side
+                  panel. app/last-drink: once someone has poured, the button
+                  itself shows the last drink ("✓ Juan · 45 mL"): green
+                  check = Finished, red cross = Tapon, pulsing dot = still
+                  drinking. Truncates the name to fit the header. */}
+              <button
+                type="button"
+                onClick={() => setLogOpen(true)}
+                title="Session log"
+                aria-label={
+                  lastDrink
+                    ? `Session log. Last drink: ${lastDrink.name}, ${lastDrink.ml} mL, ${LAST_DRINK_STATUS_LABEL[lastDrink.status]}`
+                    : 'Session log'
+                }
+                className="flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-smoke px-3.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 max-[359px]:px-2.5 md:hidden"
+              >
+                {lastDrink ? (
+                  <>
+                    <LastDrinkMark status={lastDrink.status} />
+                    <span className="min-w-0 truncate text-paper">{lastDrink.name}</span>
+                    <span className="shrink-0 text-paper-dim">· {compactVolumeText(lastDrink.ml)}</span>
+                  </>
+                ) : (
+                  <>
+                    <LogIcon />
+                    <span className="max-[359px]:sr-only">Log</span>
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => setManagingParticipants(true)}
                 title="Participants"
-                className="flex h-9 items-center gap-1.5 rounded-full bg-smoke px-3.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 max-[359px]:px-2.5"
+                aria-label={`Participants: ${activeCount} in this round${pausedIds.size > 0 ? `, ${pausedIds.size} paused` : ''}`}
+                className="flex h-9 items-center gap-1.5 rounded-full bg-smoke px-3.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 max-[419px]:px-2.5"
               >
                 <PeopleIcon />
-                <span className="max-[359px]:sr-only">Participants</span>
+                <span className="max-[419px]:sr-only">People</span>
+                {/* app/one-screen-controls: how many are in the round, always
+                    visible (the "N participants" line was below the fold). */}
+                <span className="rounded-full bg-smoke-light px-1.5 text-[11px] font-semibold tabular-nums leading-5 text-paper">
+                  {activeCount}
+                  {pausedIds.size > 0 && <span className="font-normal text-paper-dim">+{pausedIds.size}</span>}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={onViewHistory}
                 title="Session history"
-                className="flex h-9 items-center gap-1.5 rounded-full bg-smoke px-3.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 max-[359px]:px-2.5"
+                className="flex h-9 items-center gap-1.5 rounded-full bg-smoke px-3.5 text-sm font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 max-[419px]:px-2.5"
               >
                 <HistoryIcon />
-                <span className="max-[359px]:sr-only">History</span>
+                <span className="max-[419px]:sr-only">History</span>
               </button>
             </div>
           </div>
+
+          {/* app/one-screen-session: the middle of the screen. Phones: fills
+              the space between header and controls bar, scrolls only inside
+              itself. md+: `contents`, i.e. no wrapper at all. */}
+          <div className="-mx-1 flex min-h-0 flex-1 flex-col items-center gap-4 self-stretch overflow-y-auto overscroll-contain px-1 pb-2 md:contents [&>*]:shrink-0">
 
           {/* app/end-session-sheet: always mounted so it can animate out,
               same convention as the drink sheets. */}
@@ -1547,24 +1712,21 @@ export function ActiveSessionScreen({
             </div>
           )}
 
-          {/* app/simulate-pour: no ESP32 to report a real STATUS yet
-              (TASKS.md's BLE tasks are still unstarted), so this stays
-              honest about it instead of showing a fake "Connected" —
-              amber dot + "Simulated" label, swapping to a brighter pulse +
-              "Pouring…" for the simulated delay so the pill still reflects
-              what's actually happening turn to turn. */}
-          <div className="flex items-center gap-2 rounded-full bg-smoke px-4 py-1.5 text-xs font-medium text-paper-dim">
-            <span
-              className={`h-2 w-2 rounded-full ${isPouring ? 'animate-pulse bg-ember' : 'bg-ember/50'}`}
-            />
-            {isPouring
-              ? 'Pouring…'
-              : pendingPour
-                ? `${pendingPour.participant.name} is drinking`
-                : mode === 'manual'
-                  ? 'Manual · no device'
-                  : 'Lasenggo 3000 connected'}
-          </div>
+          {/* ble/session-status-card: the device's live state (see
+              SessionDeviceStatus), with Reconnect when logging by hand. */}
+          <SessionDeviceStatus
+            mode={mode}
+            connection={deviceLink.connection}
+            deviceStatus={deviceLink.status}
+            isPouring={isPouring}
+            pouringMl={isPouring ? pourMlRef.current : null}
+            drinkerName={pendingPour?.participant.name ?? null}
+            canQuickReconnect={canQuickReconnect}
+            onReconnect={() => {
+              setPourNotice(null)
+              onReconnect()
+            }}
+          />
 
           <TurnRing participants={participants} currentIndex={currentIndex} current={current} pausedIds={pausedIds} />
 
@@ -1594,72 +1756,64 @@ export function ActiveSessionScreen({
                 ? "Time's up!"
                 : timerSeconds != null
                   ? timerRunning
-                    ? `${timerSecondsLeft}s`
-                    : `Drink timer: ${timerSeconds}s`
+                    ? formatClock(timerSecondsLeft)
+                    : `Drink timer: ${formatDuration(timerSeconds)}`
                   : 'Drink timer: Off'}
             </button>
             {timerPickerOpen && (
-              <div className="absolute left-1/2 top-full z-20 mt-1 flex -translate-x-1/2 items-center gap-1 rounded-full bg-smoke p-1 ring-1 ring-smoke-light shadow-lg">
-                {[10, 15, 30, 60].map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => {
-                      primeAudio()
-                      setTimerSeconds(s)
-                      setTimerPickerOpen(false)
-                    }}
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition active:scale-95 ${
-                      timerSeconds === s
-                        ? 'bg-ember text-on-ember'
-                        : 'text-paper-dim hover:bg-smoke-light hover:text-paper'
-                    }`}
-                  >
-                    {s}s
-                  </button>
-                ))}
+              <div className="absolute left-1/2 top-full z-20 mt-2 w-72 max-w-[calc(100vw-3rem)] -translate-x-1/2 space-y-3 rounded-2xl bg-smoke p-3 shadow-lg ring-1 ring-smoke-light">
+                <p className="text-xs font-semibold text-paper">Drink timer</p>
+                <DrinkTimerChoices
+                  value={timerSeconds}
+                  onChange={(s) => {
+                    changeTimer(s)
+                    setTimerPickerOpen(false)
+                  }}
+                />
+                {/* app/alarm-sounds: pick the time's-up sound. */}
                 <button
                   type="button"
                   onClick={() => {
-                    setTimerSeconds(null)
                     setTimerPickerOpen(false)
+                    setAlarmSheetOpen(true)
                   }}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium transition active:scale-95 ${
-                    timerSeconds == null
-                      ? 'bg-smoke-light text-paper'
-                      : 'text-paper-dim hover:bg-smoke-light hover:text-paper'
-                  }`}
+                  className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-xs font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95"
                 >
-                  Off
+                  <BellIcon className="h-3.5 w-3.5" />
+                  Alarm sound
                 </button>
               </div>
             )}
           </div>
+          {alarmSheetOpen && <AlarmSoundSheet onClose={() => setAlarmSheetOpen(false)} />}
 
           {/* app/pass-limit-house-rule: soft warning only — Pass stays enabled
-              and Pour (simulated, app/simulate-pour) is the real next step. */}
+              and Pour is the real next step. */}
           {isOverPassLimit && (
             <p className="rounded-xl bg-maroon/15 px-4 py-2 text-center text-sm text-maroon-dim ring-1 ring-maroon/40">
               House rule: {current?.name} has passed {currentPassStreak}x in a row
             </p>
           )}
 
-          <div className="w-full max-w-md space-y-2">
-            <p className="text-center text-xs text-paper-dim">Glass &amp; portion</p>
-            <PourVolumeSelector
-              volumeId={volumeId}
-              onChange={setVolumeId}
-              settings={portionSettings}
-              onChangeSettings={setPortionSettings}
-              kind="drink"
-            />
-          </div>
+          {pourNotice && (
+            <button
+              type="button"
+              onClick={() => setPourNotice(null)}
+              className={`w-full max-w-md rounded-xl px-4 py-2 text-center text-sm ring-1 ${
+                pourNotice.tone === 'warn'
+                  ? 'bg-maroon/15 text-maroon-dim ring-maroon/40'
+                  : 'bg-smoke text-paper-dim ring-smoke-light'
+              }`}
+            >
+              {pourNotice.text}
+            </button>
+          )}
 
-          {/* app/simulate-pour: Pour is now a real action too (simulated,
-              see handlePour) — both buttons are equally "live" so neither
-              reads as the dead end Pour used to be. Pour disables itself
-              only for the ~900ms of its own simulated pour, so a stray
-              double-tap can't double-log it; Pass stays always-available. */}
+          </div>
+          {/* /middle */}
+
+          {/* Pass and Pour are equally "live". While the device pours, Pass
+              waits and Pour becomes Stop (sends STOP; nothing is logged). */}
           {/* app/drink-outcome: while a pour is waiting on its outcome, the
               outcome buttons take the place of Pour/Pass, so the round can't
               move on until someone says what happened to the drink. */}
@@ -1670,9 +1824,21 @@ export function ActiveSessionScreen({
               Sticky, not fixed: once the page is scrolled down to the
               session log, they settle back into place above it. The
               gradient fades content out as it scrolls underneath. */}
-          <div className="sticky bottom-0 z-10 -mx-6 -mt-5 flex w-[calc(100%+3rem)] justify-center bg-linear-to-t from-ink from-75% to-transparent px-6 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="z-10 -mx-6 flex w-[calc(100%+3rem)] shrink-0 flex-col items-center bg-ink px-6 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] md:sticky md:bottom-0 md:-mt-5 md:bg-transparent md:bg-linear-to-t md:from-ink md:from-75% md:to-transparent md:pt-5">
           {pendingPour ? (
             <div className="w-full max-w-md space-y-3 rounded-2xl bg-smoke p-4 shadow-lg shadow-ink/20 ring-1 ring-smoke-light">
+              {/* app/timer-alarm (repeat): silence the alarm without
+                  recording an outcome (they're still drinking). */}
+              {alarmOn && (
+                <button
+                  type="button"
+                  onClick={() => setSilencedAlarmKey(timerKey)}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-maroon px-4 py-3 text-base font-display font-semibold text-on-maroon transition active:scale-95"
+                >
+                  <TimerIcon className="h-5 w-5" />
+                  Time’s up · Stop alarm
+                </button>
+              )}
               <div className="space-y-0.5 text-center">
                 <p className="font-display text-base font-semibold text-paper">
                   Did {pendingPour.participant.name} finish it?
@@ -1709,89 +1875,155 @@ export function ActiveSessionScreen({
               </div>
             </div>
           ) : (
-            <div className="grid w-full max-w-md grid-cols-2 gap-4">
+            <div className="w-full max-w-md space-y-2.5">
+            {/* app/portion-in-reach: glass (cup button) + Light / Standard /
+                Heavy right above Pass/Pour, always visible. Locked while
+                the device pours, so the logged mL matches POUR:<ml>. */}
+            <div className={isPouring ? 'pointer-events-none opacity-60' : undefined}>
+              <PourVolumeSelector
+                volumeId={volumeId}
+                onChange={setVolumeId}
+                settings={portionSettings}
+                onChangeSettings={setPortionSettings}
+                kind="drink"
+                part="portions"
+                withGlassButton
+              />
+            </div>
+            <div className="grid w-full grid-cols-2 gap-4">
               <button
                 type="button"
-                onClick={onPass}
-                disabled={isPouring}
-                className="rounded-xl bg-ember px-6 py-5 text-lg font-display font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
+                onClick={() => {
+                  setPourNotice(null)
+                  setConfirmingPass(true)
+                }}
+                disabled={isPouring || !current}
+                className="rounded-xl bg-ember px-6 py-4 text-lg font-display font-semibold text-on-ember transition active:scale-95 disabled:opacity-40"
               >
                 Pass
               </button>
               <button
                 type="button"
-                onClick={handlePour}
-                disabled={isPouring}
-                title={mode === 'manual' ? 'Log a drink poured by hand' : 'Simulated — no hardware connected yet'}
-                className="rounded-xl bg-smoke px-6 py-5 text-lg font-display font-semibold text-paper ring-1 ring-smoke-light transition active:scale-95 disabled:opacity-60"
+                onClick={isPouring ? stopDevice : handlePour}
+                disabled={!isPouring && deviceAway}
+                title={mode === 'manual' ? 'Log a drink poured by hand' : isPouring ? 'Stop the pump' : 'Pour on the Lasenggo 3000'}
+                className={`rounded-xl px-6 py-4 text-lg font-display font-semibold ring-1 transition active:scale-95 disabled:opacity-40 ${
+                  isPouring ? 'bg-maroon text-on-maroon ring-maroon' : 'bg-smoke text-paper ring-smoke-light'
+                }`}
               >
-                {isPouring ? 'Pouring…' : 'Pour'}
+                {isPouring ? 'Stop' : 'Pour'}
               </button>
             </div>
-          )}
-          </div>
-
-          {/* app/stand-in-drink: someone else drinks while it's still the
-              current person's turn. Quiet pills under Pass/Pour so the
-              ember accent stays on the main action. Outside the sticky
-              bar on purpose: they're occasional, and keeping the bar to
-              just the two main buttons keeps it short. */}
-          {!pendingPour && (
-            <div className="-mt-5 flex justify-center gap-2">
-              {[
-                ['salo', 'Drink for them'],
-                ['extra', 'Extra shot'],
-              ].map(([kind, label]) => (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => setStandInPicker(kind)}
-                  disabled={isPouring || standInCandidates.length === 0}
-                  className="rounded-full px-4 py-2 text-sm text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 disabled:opacity-40"
-                >
-                  {label}
-                </button>
-              ))}
             </div>
           )}
-
-          {/* app/undo-last-action: only one level deep, and only for the
-              event this device itself just logged — not a history stack.
-              Fixed-height slot + opacity/scale fade (rather than mounting and
-              unmounting the button) so the layout below doesn't jump every
-              time someone passes, and the undo affordance reads as a real
-              tappable control instead of a stray line of text. */}
-          <div className="flex h-9 w-full items-center justify-center">
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={!canUndo || !lastEvent}
-              aria-hidden={!(canUndo && lastEvent)}
-              tabIndex={canUndo && lastEvent ? 0 : -1}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 ${
-                canUndo && lastEvent ? 'opacity-100' : 'pointer-events-none opacity-0'
-              }`}
-            >
-              <span aria-hidden="true">↺</span>
-              Undo {lastEvent?.type === 'POUR' ? 'pour' : 'pass'} by {lastEvent?.participant.name}
-            </button>
+            {/* app/one-screen-controls: the occasional actions live in the
+                sticky bar too (they used to sit below it, off-screen on a
+                phone): Drink for them / Extra shot (hidden while a drink is
+                waiting on its outcome) and Undo, in one small row. Undo
+                keeps its slot even when there's nothing to undo, so the row
+                doesn't jump. */}
+            <div className="flex w-full max-w-md items-center justify-center gap-2 pt-2.5">
+              {!pendingPour &&
+                [
+                  ['salo', 'Drink for them'],
+                  ['extra', 'Extra shot'],
+                ].map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => setStandInPicker(kind)}
+                    disabled={isPouring || standInCandidates.length === 0}
+                    className="min-w-0 truncate rounded-full px-3 py-1.5 text-xs font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 disabled:opacity-40"
+                  >
+                    {label}
+                  </button>
+                ))}
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!canUndo || !lastEvent}
+                aria-label={
+                  canUndo && lastEvent
+                    ? `Undo ${lastEvent.type === 'POUR' ? 'pour' : 'pass'} by ${lastEvent.participant.name}`
+                    : 'Nothing to undo'
+                }
+                title={
+                  canUndo && lastEvent
+                    ? `Undo ${lastEvent.type === 'POUR' ? 'pour' : 'pass'} by ${lastEvent.participant.name}`
+                    : undefined
+                }
+                className="flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-paper-dim ring-1 ring-smoke-light transition hover:bg-smoke-light hover:text-paper active:scale-95 disabled:opacity-30"
+              >
+                <span aria-hidden="true">↺</span>
+                Undo{canUndo && lastEvent ? ` ${lastEvent.type === 'POUR' ? 'pour' : 'pass'}` : ''}
+              </button>
+            </div>
           </div>
 
-          <p className="text-center text-xs text-paper-dim/60">
-            {activeCount} participant{activeCount === 1 ? '' : 's'} in this round
-            {pausedIds.size > 0 && ` (+${pausedIds.size} paused)`}
-          </p>
         </div>
 
-        <SessionLog
-          events={events}
-          participants={participants}
-          currentParticipantId={current?.id}
-          pausedIds={pausedIds}
-          pauseReasons={pauseReasons}
-          drinks={allDrinksForLog}
-        />
+        {/* Side panel from md up; on phones it's in the Log sheet below. */}
+        <div className="hidden md:block">
+          <SessionLog
+            events={events}
+            participants={participants}
+            currentParticipantId={current?.id}
+            pausedIds={pausedIds}
+            pauseReasons={pauseReasons}
+            drinks={allDrinksForLog}
+            pendingEventId={pendingPour?.eventId ?? null}
+          />
+        </div>
       </div>
+
+      {/* app/session-log-sheet: the session log as a bottom sheet on phones,
+          opened from the Log button in the header. Same convention as the
+          other sheets: backdrop tap or Escape closes it. */}
+      {logOpen && (
+        <div
+          className="fixed inset-0 z-30 flex items-end justify-center bg-ink/70 backdrop-blur-sm md:hidden"
+          onClick={() => setLogOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="session-log-title"
+            onClick={(e) => e.stopPropagation()}
+            className="sheet-up flex max-h-[85vh] w-full max-w-md flex-col rounded-t-3xl bg-smoke shadow-xl shadow-ink/30 ring-1 ring-smoke-light"
+          >
+            <div className="flex items-center justify-between gap-3 px-5 pt-3 pb-2">
+              <div className="min-w-0">
+                <span className="mx-auto mb-2 block h-1 w-10 rounded-full bg-smoke-light" aria-hidden="true" />
+                <h2 id="session-log-title" className="font-display text-lg font-semibold text-paper">
+                  Session log
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLogOpen(false)}
+                aria-label="Close session log"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper-dim ring-1 ring-smoke-light transition hover:text-paper active:scale-95"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" className="h-4 w-4" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+            <div className="overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <SessionLog
+                events={events}
+                participants={participants}
+                currentParticipantId={current?.id}
+                pausedIds={pausedIds}
+                pauseReasons={pauseReasons}
+                drinks={allDrinksForLog}
+                pendingEventId={pendingPour?.eventId ?? null}
+                inSheet
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* app/stand-in-drink: pick who drinks, either for the current person
           (salo) or as an extra shot while their turn waits. Same dialog
@@ -1886,6 +2118,84 @@ export function ActiveSessionScreen({
           </div>
         </div>
       )}
+
+      {/* app/pass-confirm: same dialog shape as the Tapon confirm. */}
+      {confirmingPass && current && !pendingPour && (
+        <PassConfirmDialog
+          name={current.name}
+          nextName={nextActiveName()}
+          streak={currentPassStreak}
+          passLimit={passLimit}
+          onCancel={() => setConfirmingPass(false)}
+          onConfirm={() => {
+            setConfirmingPass(false)
+            onPass()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function PassConfirmDialog({ name, nextName, streak, passLimit, onCancel, onConfirm }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onCancel()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+  const willHitLimit = passLimit != null && streak + 1 >= passLimit
+
+  return (
+    <div
+      className="fixed inset-0 z-30 flex items-end justify-center bg-ink/70 p-4 backdrop-blur-sm sm:items-center"
+      onClick={onCancel}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="pass-confirm-title"
+        aria-describedby="pass-confirm-desc"
+        onClick={(e) => e.stopPropagation()}
+        className="sheet-up w-full max-w-md space-y-3 rounded-2xl bg-smoke p-5 ring-1 ring-smoke-light"
+      >
+        <h2 id="pass-confirm-title" className="font-display text-lg font-semibold text-paper">
+          Pass {name}’s turn?
+        </h2>
+        <p id="pass-confirm-desc" className="text-sm text-paper-dim">
+          {name} skips this drink
+          {nextName && nextName !== name ? (
+            <>
+              {' '}
+              and it’s <span className="text-paper">{nextName}</span>’s turn next.
+            </>
+          ) : (
+            '.'
+          )}
+        </p>
+        {streak > 0 && (
+          <p className={`text-sm ${willHitLimit ? 'text-maroon-dim' : 'text-paper-dim'}`}>
+            {name} has already passed {streak}× in a row
+            {willHitLimit ? `, this reaches the house rule limit (${passLimit}).` : '.'}
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-xl px-3 py-3 text-sm font-semibold text-paper ring-1 ring-smoke-light transition hover:bg-smoke-light active:scale-95"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            autoFocus
+            onClick={onConfirm}
+            className="rounded-xl bg-ember px-3 py-3 text-sm font-semibold text-on-ember transition active:scale-95"
+          >
+            Pass
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
