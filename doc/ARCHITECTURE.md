@@ -14,7 +14,7 @@ flowchart LR
     subgraph ESP32["Lasenggo3000 (ESP32, BLE Peripheral)"]
         BLE_P[BLE GATT Service<br/>COMMAND / STATUS]
         FSM[Cup State Machine<br/>NO_CUP / CUP_DETECTED / HAS_DRINK / EMPTY]
-        PUMP[Peristaltic Pump<br/>via MOSFET/relay]
+        PUMP[385 Diaphragm Pump<br/>via relay]
         LOADCELL[Load Cell + HX711]
         LED[WS2812B LED Ring]
         BLE_P --> FSM

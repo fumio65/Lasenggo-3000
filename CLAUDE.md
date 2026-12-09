@@ -131,18 +131,20 @@ compile + flash is the test. The Bluetooth contract exists in three copies:
 `doc/ARCHITECTURE.md` (BLE API), `src/features/ble/protocol.js`, and the top of the
 sketch. Change all three together.
 
-## Current state (as of 2026-10-11)
+## Current state (as of 2026-12-09)
 
-Branch `design/night-market-theme` has a large, **uncommitted** UI/UX
-redesign: full theme pass across every screen, drag-to-reorder with FLIP
-animation on the participant list, a session-log side panel with
-per-participant Light/Standard/Heavy/Pass stat bars (new `events.volume`
-column + migration in `src/features/storage/db.js`), and assorted UX fixes
-(Pass/Pour visual hierarchy, pill-styled Back/Undo buttons, removed the
-number-input spinner on Pass limit). None of it has been tested by the
-user in their own browser yet, nothing is committed. `doc/TASKS.md` has not
-been updated for this branch yet either — do that as part of committing it,
-per the Documentation section above.
+Branch `ble/esp32-link` (from `main` after PR #30) carries the ESP32 Bluetooth link
+plus a long run of session-screen and timer follow-ups, all listed in the Change log
+below, all committed in `cd6844f` (pushed to `origin/ble/esp32-link`). Many of those follow-ups are still
+unchecked in `doc/TASKS.md` until the user tests them.
+`android/` gradle files may show changes from `npx cap sync android`; they come from
+plugin installs (e.g. `@capacitor/haptics`), not hand edits.
+
+Hardware: relay + 385 diaphragm pump wired and calibrated (30 mL/s). Load cell is wired
+to the HX711 only; LED ring, cup platform and load-cell calibration are not started, so
+the firmware runs with `USE_SCALE` / `USE_LED_RING` off and always pours. Open
+question for the team: the 385 pump isn't food-grade (see `doc/DECISIONS.md`, "Pump
+swapped").
 
 ## Keeping this file current
 
@@ -430,3 +432,8 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
 - 2026-12-08 — Layout, same branch: `app/start-fits` (start screen fits one phone screen;
   shorter-screen sizes via `[@media(max-height:760px)]`). Use 100dvh, not 100vh /
   min-h-screen, for full-screen phone layouts. Updated `doc/TASKS.md`.
+- 2026-12-09 — Docs only, same branch: brought stale docs up to date. "Current state"
+  above rewritten (it still described the October redesign branch); `doc/CONTEXT.md`
+  phase and blockers now match the built app and hardware; `doc/PRD.md` and the
+  `doc/ARCHITECTURE.md` diagram now show the 385 diaphragm pump, per-glass portions,
+  Arduino firmware, and named sessions as shipped. No behavior change.
