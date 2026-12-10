@@ -4,6 +4,7 @@ import { PeopleIcon } from '../../shared/components/PeopleIcon'
 import { GlassIcon } from '../../shared/components/GlassIcon'
 import { PaletteIcon } from '../../shared/components/PaletteIcon'
 import { DropletIcon } from '../../shared/components/DropletIcon'
+import { SpeakerIcon } from '../../shared/components/SpeakerIcon'
 import { TrashIcon } from '../../shared/components/TrashIcon'
 import { BluetoothIcon } from '../../shared/components/BluetoothIcon'
 import { BellIcon } from '../../shared/components/BellIcon'
@@ -31,6 +32,7 @@ export function AppMenuSheet({
   onResetData,
   onDisconnect,
   onAlarmSound,
+  onPourSound,
 }) {
   useEffect(() => {
     if (!open) return
@@ -79,6 +81,8 @@ export function AppMenuSheet({
         { icon: PaletteIcon, label: 'Theme', hint: 'Appearance and colors', onClick: onViewTheme },
         // app/alarm-sounds
         onAlarmSound && { icon: BellIcon, label: 'Alarm sound', hint: 'When the drink timer runs out', onClick: onAlarmSound },
+        // app/pour-sound-style
+        onPourSound && { icon: SpeakerIcon, label: 'Pour sound', hint: 'While the pump pours or rinses', onClick: onPourSound },
         // app/reset-all-data: last row, red, opens a type-RESET confirm.
         onResetData && {
           icon: TrashIcon,

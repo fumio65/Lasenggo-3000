@@ -1178,6 +1178,107 @@ compiled or flashed by the user, so all `[~]` until it runs on the board.
     pill) — and the circle is 240px (224px under 760px tall). Re-verified: no scroll at
     360×690 (bottom button ends at 622px), 360×640, 412×860. Not yet tested by the
     user.
+- [ ] Pour sound + animation when Bluetooth connects (user-requested, `app/connect-pour`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-09): on a fresh connect from the start screen's circle (tap or
+    auto-connect), a stream falls from the top dot into the glass while it fills
+    (`.connect-stream`, `data-pour='on'` in `index.css`), with `playPour()` in
+    `src/shared/playBuzzer.js`: synthesized pouring noise rising in pitch as the glass
+    fills, a few glugs, and a glass clink at the end. The screen now waits 1.75s
+    (was 1.1s) before moving on. Coming back to an already-connected device shows the
+    full glass with no pour. Reduced motion skips the stream. An auto-connect on launch
+    may be silent if the WebView still blocks audio before the first tap. Not yet
+    tested by the user.
+- [ ] Sound + vibration while the pump pours or rinses (user-requested, `app/pour-sounds`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-09): new `src/features/pour/pourFeedback.js`
+    (`startPourFeedback`), on top of `startPourSound()` in `src/shared/playBuzzer.js`
+    (live, stoppable liquid sound; `playPour()` for the connect moment now uses it) and
+    `startRumble()` in `src/shared/vibrate.js` (pulsed buzz that can stop at once).
+    Device pour: starts on the device's `POURING` status (so a `NO_CUP` refusal stays
+    silent), pitch rises over the pour's expected time (mL / 30 mL/s), the phone buzzes
+    in pulses while the pump runs; `POURED` ends on a glass clink + two taps,
+    `STOPPED` / dropped link cuts it with one tap. Manual-mode pours make no sound.
+    Clean pump: one buzz and a quieter flat running-water sound for the rinse; a full
+    rinse ends on a two-note chime + two taps, Stop cuts it with one tap. Runs in
+    simulated (dev) rinses too. Not yet tested by the user.
+- [ ] Rinse from "Clean the pump first" carries on into the session (user-reported,
+      `app/clean-then-continue`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-09): Start session / Resume → "Clean the pump first" → Clean now
+    used to drop the pending start, so the rinse's Done left the user on Who's joining.
+    App.jsx now keeps it (`cleanThen`), and `CleanPumpDialog` takes `onContinue` /
+    `continueLabel`: once a rinse is done the buttons are Run again + "Start session"
+    (or "Resume session"), which starts with the glass already picked. Cancel before a
+    rinse starts nothing; Clean pump from the Menu is unchanged (Done). See
+    DECISIONS.md "Pump reminder: ask before Start session / Resume". Not yet tested by
+    the user.
+- [ ] Fill the hose before a session (user-requested, `app/prime-hose`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-11): the first pour of a session came out short because the hose
+    was empty. New `src/features/pour/PrimeHoseDialog.jsx` ("Fill the hose first") is
+    the last step of Start session in device mode (after the pump-clean gate and a
+    rinse): Fill hose runs the pump with `CLEAN:8` (no cup check), Stop as soon as the
+    drink comes out, then Fill more or Start session; Skip when the hose is already
+    full. Uses the rinse sound (`startPourFeedback({ kind: 'clean' })`). Manual mode
+    and Resume skip it. Not yet tested by the user.
+- [ ] "No cup" is a dialog, not a banner (user-requested, `app/no-cup-dialog`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-11): a pour refused with `NO_CUP` now opens
+    `src/features/pour/NoCupDialog.jsx` instead of the one-line notice under the
+    circle: what to do, a live "Waiting for a cup… / Cup detected" line from the
+    device's `CUP_DETECTED` status, and Pour <portion> retries the same pour (same
+    drinker, same salo/extra kind); Cancel closes it. Other pour notices (stopped,
+    no answer) stay as banners. Not yet tested by the user.
+- [ ] Realistic pour and clink sounds (user-requested, `app/real-pour-sound`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-11): the user said the pour sounded "AI generated" (filtered noise
+    plus sine glugs). New `src/shared/pourSynth.js` renders liquid the physical way:
+    hundreds of tiny air bubbles ringing (Minnaert pitch from bubble size, gliding up
+    as they shrink), the stream's hiss, and the glass's air column climbing as it
+    fills. `startPourSound` plays that buffer (pours: rendered ahead per portion by
+    `preparePourSound`, used once then re-rendered so no two sound alike; rinses: a
+    seamless 5s loop). The clink and the rinse chime are now real recordings of
+    glasses being tapped (CC0, FreePats "Glasses of water", `src/shared/sounds/`),
+    with the old synth versions as a fallback. No recording of a real pour was
+    available under a free licence; a phone recording of the actual pump could
+    replace the synth later. Not yet tested by the user.
+- [ ] Pick the pour sound in the Menu (user-requested, `app/pour-sound-style`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-11): Menu → App → Pour sound (`PourSoundSheet.jsx`, same sheet
+    as Alarm sound): Realistic (default, `app/real-pour-sound`), Classic (the first
+    synth pour + chime, kept as `startClassicPourSound`), Vibrate only (buzz, no
+    sound), Off (neither). Tapping a row saves it on the phone and plays a short
+    pour ending on its clink. Applies to pours, rinses, the hose fill and the
+    connect moment (`getPourStyle()` in `playBuzzer.js`; `pourFeedback.js` drops
+    the buzz for Off). Not yet tested by the user.
+- [ ] Hide the auth / db / sync badges (user-requested, `app/hide-debug-badges`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-11): the three status pills in the bottom-right corner are hidden
+    behind `SHOW_DEBUG_BADGES = false` in `src/App.jsx`; set it to true to show them
+    again while debugging. Nothing else changed (auth, the database and sync still
+    run). Not yet tested by the user.
+- [x] Pour sound ends with the pump (user-reported, `fw/poured-on-stop`)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-11): with the scale on, the firmware only sent `POURED` after the
+    1.2s weigh-in (`SETTLE_MS`), so the app's pour sound ran on after the pump had
+    stopped. `finishPour()` now sends `POURED` the moment the pump stops; the weigh-in
+    still follows and only adds `HAS_DRINK`. A `POUR` or `CLEAN` arriving during the
+    weigh-in now cuts it short instead of being ignored as busy (the app would have
+    waited for a reply that never came). Still late after that (user, 2026-12-11):
+    the sound starts a Bluetooth hop after the pump and ending on `POURED` adds
+    another, so `startPourFeedback` now ends a pour's sound on its own at
+    ml / 29.4 mL/s minus 250ms (`LINK_LAG_MS`); `POURED` / `STOPPED` still end it if
+    they come first. `PUMP_ML_PER_SEC` in `pourFeedback.js` must match the
+    firmware's `ML_PER_SEC`. Tested by the user 2026-12-11: sound and pump now
+    finish together.
+- [ ] Load cell on + flow re-measured after the hose change (user-tested on the bench)
+  - Owner: fumio65 · Branch: `ble/esp32-link`
+  - Notes (2026-12-09 to 12-10): HX711 on DT=GPIO16 (RX2), SCK=GPIO4, VCC 3V3;
+    `USE_SCALE 1`. `SCALE_FACTOR` left at 420 (not calibrated with `CAL`): positive is
+    right for how the load cell is mounted now; it only has to tell cup from no cup.
+    The user chose not to stop pours by weight. `ML_PER_SEC` went 30 → 33.9 → 30.1 →
+    29.4 as the hose was shortened; re-measure after any hose, pump or battery change.
 
 ### Integration & QA
 - [ ] Full end-to-end test: app + firmware + hardware, multiple participants, multiple

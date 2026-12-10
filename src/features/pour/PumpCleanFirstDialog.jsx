@@ -9,7 +9,8 @@ import { describeReminder } from './pumpCleanReminder'
  *
  * Three ways forward, most to least recommended:
  * - Clean now: opens the rinse dialog (needs the device; disabled
- *   otherwise). Start again once it's done; the reminder is gone by then.
+ *   otherwise). Once a rinse is done, that dialog's main button carries on
+ *   with the Start / Resume (app/clean-then-continue).
  * - I already cleaned it: clears the reminder and carries on.
  * - Start anyway: carries on and keeps the reminder. Kept because a
  *   manual-mode group may have no device to rinse with, and the app

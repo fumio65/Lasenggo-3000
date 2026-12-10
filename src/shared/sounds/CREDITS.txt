@@ -1,0 +1,5 @@
+CC0 1.0 public domain (no attribution required): the clink and rinse
+chime are taps on real glasses of water from "Glasses of water" by Roberto
+(zenvoid.org), FreePats project, https://github.com/freepats/glass
+- clink.mp3: E6_01 + A#5_02 layered 6 ms apart (two glasses touching)
+- done.mp3:  C6_03 then E6_01, 0.18 s apart

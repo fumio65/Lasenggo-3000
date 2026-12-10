@@ -20,6 +20,7 @@ import {
   usePumpCleanReminder,
 } from './features/pour/pumpCleanReminder'
 import { PumpCleanFirstDialog } from './features/pour/PumpCleanFirstDialog'
+import { PrimeHoseDialog } from './features/pour/PrimeHoseDialog'
 import { ResetDataDialog } from './features/reset/ResetDataDialog'
 import { useParticipants } from './features/session/useParticipants'
 import { initDatabase } from './features/storage/db'
@@ -27,6 +28,9 @@ import { createSession, endSession, resumeSession, getSessionForResume } from '.
 import { findOrCreatePerson } from './features/storage/peopleQueries'
 import { ensureAnonymousSession } from './features/sync/auth'
 import { runSync } from './features/sync/syncJob'
+
+// app/hide-debug-badges: the auth / db / sync status pills in the corner.
+const SHOW_DEBUG_BADGES = false
 
 function App() {
   const {
@@ -67,10 +71,17 @@ function App() {
   // (asked right after a session ends). Needs the device; dev builds can
   // run it simulated so it's testable before the hardware exists.
   const [cleanDialog, setCleanDialog] = useState(null)
+  // app/clean-then-continue: the Start session / Resume that sent the user
+  // to rinse first (from the pump-clean gate), so the rinse dialog can carry
+  // on with it instead of dropping them back on Who's joining.
+  const [cleanThen, setCleanThen] = useState(null)
   // app/pump-clean-gate: { label, run } while the "Clean the pump first"
   // dialog is up, holding the Start/Resume that was tapped so it can carry
   // on after "I already cleaned it" / "... anyway".
   const [pumpGate, setPumpGate] = useState(null)
+  // app/prime-hose: { label, run } while "Fill the hose first" is up, the
+  // last step before a device session opens.
+  const [prime, setPrime] = useState(null)
   const pumpReminder = usePumpCleanReminder()
   // app/person-profile + app/drink-profile: which profile is open on the
   // People / Drinks screens, and where a profile jumped to, so Back walks
@@ -247,13 +258,25 @@ function App() {
     }
   }
 
-  // app/pump-clean-gate: Start session checks the pump reminder first.
-  function requestStartSession(...args) {
-    if (pumpNeedsCleaning()) {
-      setPumpGate({ label: 'Start session', run: () => handleStartSession(...args) })
+  // app/prime-hose: in device mode, fill the hose with the drink before the
+  // session opens, so the first pour isn't short. Manual mode skips it.
+  function primeThen(label, run) {
+    if (mode === 'hardware' && deviceLink.connection === 'connected') {
+      setPrime({ label, run })
       return
     }
-    handleStartSession(...args)
+    run()
+  }
+
+  // app/pump-clean-gate: Start session checks the pump reminder first, then
+  // (app/prime-hose) fills the hose.
+  function requestStartSession(...args) {
+    const start = () => primeThen('Start session', () => handleStartSession(...args))
+    if (pumpNeedsCleaning()) {
+      setPumpGate({ label: 'Start session', run: start })
+      return
+    }
+    start()
   }
 
   // Resuming the session that left drink in the pump needs no rinse (it's
@@ -515,6 +538,7 @@ function App() {
             setHistoryFrom(null)
             setPersonFrom(null)
             setPumpGate(null)
+            setPrime(null)
             setScreen('participants')
           }}
         />
@@ -525,6 +549,7 @@ function App() {
           actionLabel={pumpGate.label}
           canClean={canClean}
           onCleanNow={() => {
+            setCleanThen(pumpGate)
             setPumpGate(null)
             setCleanDialog('open')
           }}
@@ -542,12 +567,40 @@ function App() {
           onCancel={() => setPumpGate(null)}
         />
       )}
+      {prime && mode != null && !sessionId && (
+        <PrimeHoseDialog
+          continueLabel={prime.label}
+          onContinue={() => {
+            const { run } = prime
+            setPrime(null)
+            run()
+          }}
+          onCancel={() => setPrime(null)}
+        />
+      )}
       {cleanDialog && mode != null && !sessionId && (
         <CleanPumpDialog
           offer={cleanDialog === 'offer'}
-          onClose={() => setCleanDialog(null)}
+          continueLabel={cleanThen?.label ?? 'Start session'}
+          onContinue={
+            cleanThen
+              ? () => {
+                  const { run } = cleanThen
+                  setCleanDialog(null)
+                  setCleanThen(null)
+                  run()
+                }
+              : undefined
+          }
+          onClose={() => {
+            setCleanDialog(null)
+            setCleanThen(null)
+          }}
         />
       )}
+      {/* app/hide-debug-badges: auth / db / sync pills, hidden for now (flip
+          SHOW_DEBUG_BADGES to bring them back while debugging). */}
+      {SHOW_DEBUG_BADGES && (
       <div className="fixed bottom-2 right-2 flex flex-col items-end gap-1 text-[10px]">
         <div
           className={`rounded-full px-2 py-1 ring-1 ${
@@ -584,6 +637,7 @@ function App() {
           sync: {syncStatus}
         </div>
       </div>
+      )}
     </>
   )
 }

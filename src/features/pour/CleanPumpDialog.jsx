@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DropletIcon } from '../../shared/components/DropletIcon'
 import { CLEAN_DURATIONS, isCleanSimulated, startClean, stopClean } from '../ble/cleanPump'
 import { clearPumpNeedsCleaning } from './pumpCleanReminder'
+import { startPourFeedback } from './pourFeedback'
 
 /**
  * app/clean-pump: rinse the pump and food-grade hose with water — a timed
@@ -13,13 +14,24 @@ import { clearPumpNeedsCleaning } from './pumpCleanReminder'
  * Stages: 'offer' -> 'setup' -> 'running' -> 'done' (-> 'running' again).
  * While running, the backdrop doesn't close it: the pump is on, so the
  * only ways out are Stop or letting the countdown finish.
+ *
+ * app/clean-then-continue: opened from "Clean the pump first" (Start
+ * session / Resume), `onContinue` is set, and once a rinse is done the main
+ * button carries on with that action (`continueLabel`) instead of a plain
+ * Done that left the user on Who's joining. Cancel before any rinse still
+ * starts nothing.
  */
-export function CleanPumpDialog({ offer = false, onClose }) {
+export function CleanPumpDialog({ offer = false, continueLabel = 'Start session', onContinue, onClose }) {
   const [stage, setStage] = useState(offer ? 'offer' : 'setup')
   const [seconds, setSeconds] = useState(CLEAN_DURATIONS[0])
   const [remainingMs, setRemainingMs] = useState(0)
   const [rinses, setRinses] = useState(0)
   const endAtRef = useRef(0)
+  // app/pour-sounds: running-water sound while the rinse runs.
+  const finishFeedbackRef = useRef(null)
+
+  // Closing the dialog mid-rinse (shouldn't happen, but) fades the sound out.
+  useEffect(() => () => finishFeedbackRef.current?.(), [])
 
   useEffect(() => {
     if (stage !== 'running') return undefined
@@ -30,6 +42,8 @@ export function CleanPumpDialog({ offer = false, onClose }) {
         // app/pump-clean-reminder: a full rinse clears the reminder; one
         // stopped early doesn't.
         clearPumpNeedsCleaning()
+        finishFeedbackRef.current?.('done')
+        finishFeedbackRef.current = null
         setRinses((n) => n + 1)
         setStage('done')
       }
@@ -41,11 +55,14 @@ export function CleanPumpDialog({ offer = false, onClose }) {
     endAtRef.current = Date.now() + seconds * 1000
     setRemainingMs(seconds * 1000)
     setStage('running')
+    finishFeedbackRef.current = startPourFeedback({ kind: 'clean' })
     startClean(seconds).catch((err) => console.error('Failed to start cleaning', err))
   }
 
   function stop() {
     stopClean().catch((err) => console.error('Failed to stop cleaning', err))
+    finishFeedbackRef.current?.('stopped')
+    finishFeedbackRef.current = null
     setRinses((n) => n + 1)
     setStage('done')
   }
@@ -169,6 +186,23 @@ export function CleanPumpDialog({ offer = false, onClose }) {
                 >
                   Stop
                 </button>
+              ) : stage === 'done' && onContinue ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={start}
+                    className="flex-1 rounded-xl px-3 py-3 text-sm font-semibold text-paper ring-1 ring-smoke-light transition hover:bg-smoke-light active:scale-95"
+                  >
+                    Run again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onContinue}
+                    className="flex-[2] rounded-xl bg-ember px-3 py-3 text-base font-display font-semibold text-on-ember transition active:scale-95"
+                  >
+                    {continueLabel}
+                  </button>
+                </>
               ) : (
                 <>
                   <button

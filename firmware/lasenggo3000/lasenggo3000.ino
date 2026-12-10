@@ -37,7 +37,7 @@
 // ===================== Settings: change these for your build =====================
 
 // Parts that are wired up. Leave a part off until it is connected.
-#define USE_SCALE     0   // load cell + HX711
+#define USE_SCALE     1   // load cell + HX711
 #define USE_LED_RING  0   // WS2812B ring
 
 // Pins (ESP32 DevKit "Dxx" labels = GPIO numbers)
@@ -56,14 +56,19 @@ const bool RELAY_ACTIVE_LOW = true;
 // RUN:1000 -> 30 mL, RUN:2000 -> 60 mL, so 30 mL/s with no fixed overshoot
 // (matches its rated 1.8 L/min). Re-measure if the hose, pump, battery or
 // drink changes. Prime the hose first: air in it makes the first pour short.
-float ML_PER_SEC = 30.0f;
+// 2026-12-09: POUR 100 gave 113 mL, so raised to 30 x 113 / 100 = 33.9.
+// 2026-12-10: hose shortened; POUR 90 gave ~80 mL, so 33.9 x 80 / 90 = 30.1.
+// Then POUR 90 gave ~88 mL, so 30.1 x 88 / 90 = 29.4.
+// Keep PUMP_ML_PER_SEC in src/features/pour/pourFeedback.js equal to this:
+// the app ends its pour sound on it.
+float ML_PER_SEC = 29.4f;
 
 // Safety limits
 const int  MAX_POUR_ML      = 250;
 const unsigned long MAX_PUMP_MS = 180000UL;  // never run the pump longer than 3 min
 
 // Scale settings (grams). Calibrate SCALE_FACTOR with the CAL command.
-float SCALE_FACTOR = 420.0f;
+float SCALE_FACTOR = 420.0f;  // sign depends on how the load cell is mounted; mounted 2026-12-10, a cup reads positive with +. Replace with the CAL result.
 const float CUP_MIN_G      = 5.0f;   // anything lighter counts as "no cup"
 const float LIQUID_MIN_G   = 5.0f;   // a pour must add at least this much
 const float EMPTY_TOL_G    = 4.0f;   // within this of the empty cup = emptied
@@ -223,11 +228,13 @@ void finishPour(bool stoppedEarly) {
     sendIdleStatus();
     return;
   }
+  // Tell the app right away, so its pour sound stops with the pump. The
+  // weigh-in below only adds HAS_DRINK afterwards.
+  sendStatus("POURED");
 #if USE_SCALE
   state = SETTLING;          // weigh the cup once the drip settles
   settleStartMs = millis();
 #else
-  sendStatus("POURED");
   state = IDLE_EMPTY;
   sendIdleStatus();
 #endif
@@ -241,6 +248,9 @@ void handleCommand(String cmd) {
   Serial.println(cmd);
 
   if (cmd.startsWith("POUR")) {
+    // POURED goes out before the weigh-in, so the app may send the next
+    // pour while it's still settling: skip the weigh-in instead of ignoring it.
+    if (state == SETTLING) state = idleState();
     if (busy()) { Serial.println("  ignored: busy"); return; }
     int ml = cmd.indexOf(':') > 0 ? cmd.substring(cmd.indexOf(':') + 1).toInt() : 30;
     if (ml <= 0) { Serial.println("  ignored: bad amount"); return; }
@@ -262,6 +272,7 @@ void handleCommand(String cmd) {
     else if (state == CLEANING) { pumpOff(); state = idleState(); sendStatus("CLEANED"); sendIdleStatus(); }
 
   } else if (cmd.startsWith("CLEAN")) {
+    if (state == SETTLING) state = idleState();  // same as POUR above
     if (busy()) { Serial.println("  ignored: busy"); return; }
     int secs = cmd.indexOf(':') > 0 ? cmd.substring(cmd.indexOf(':') + 1).toInt() : 30;
     secs = constrain(secs, 1, 120);
@@ -326,7 +337,6 @@ void updatePump() {
   } else if (state == SETTLING) {
 #if USE_SCALE
     if (millis() - settleStartMs >= SETTLE_MS) {
-      sendStatus("POURED");
       if (weight - preWeight >= LIQUID_MIN_G) {
         emptyCupWeight = preWeight;
         state = DRINK;

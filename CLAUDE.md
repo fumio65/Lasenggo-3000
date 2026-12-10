@@ -437,3 +437,33 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   phase and blockers now match the built app and hardware; `doc/PRD.md` and the
   `doc/ARCHITECTURE.md` diagram now show the 385 diaphragm pump, per-glass portions,
   Arduino firmware, and named sessions as shipped. No behavior change.
+- 2026-12-09 — New feature, same branch: `app/connect-pour` (pour sound + stream
+  animation on the start screen when Bluetooth connects; `playPour()` in
+  `src/shared/playBuzzer.js`). Updated `doc/TASKS.md`.
+- 2026-12-09 — New feature, same branch: `app/pour-sounds` (sound + vibration while
+  the pump pours or rinses). Any new "pump is running" moment should use
+  `startPourFeedback` in `src/features/pour/pourFeedback.js`, not its own sound or
+  vibration. Updated `doc/TASKS.md`.
+- 2026-12-09 — Behavior change, same branch: `app/clean-then-continue` (a rinse started
+  from "Clean the pump first" ends on a Start session / Resume button that goes straight
+  into the session, instead of Done). Lesson: a dialog that interrupts an action should
+  hand that action on to whatever it opens, not drop it. Updated `doc/TASKS.md`,
+  `doc/DECISIONS.md`.
+- 2026-12-11 — New feature, same branch: `app/prime-hose` ("Fill the hose first" before
+  a device session starts). Updated `doc/TASKS.md`.
+- 2026-12-11 — Behavior change, same branch: `fw/poured-on-stop` (the firmware sends
+  `POURED` when the pump stops, before the scale's weigh-in). Lesson: a status the app
+  keys sound or UI to must go out when the thing actually happens, not after follow-up
+  work. Updated `doc/TASKS.md`.
+- 2026-12-11 — Behavior change, same branch: `app/no-cup-dialog` (a NO_CUP refusal opens
+  a dialog with live cup detection and a retry, instead of a banner). Updated
+  `doc/TASKS.md`.
+- 2026-12-11 — Behavior change, same branch: `app/real-pour-sound` (physically modelled
+  pour in `src/shared/pourSynth.js`, recorded CC0 clink/chime in `src/shared/sounds/`).
+  New sounds should reuse these rather than add new synth tones. Updated
+  `doc/TASKS.md`, `doc/DECISIONS.md`.
+- 2026-12-11 — New feature, same branch: `app/pour-sound-style` (Menu → Pour sound:
+  Realistic / Classic / Vibrate only / Off, like Alarm sound). Any new pump sound should
+  go through `startPourSound` so it follows this choice. Updated `doc/TASKS.md`.
+- 2026-12-11 — Behavior change, same branch: `app/hide-debug-badges` (auth / db / sync
+  pills hidden behind `SHOW_DEBUG_BADGES` in `src/App.jsx`). Updated `doc/TASKS.md`.

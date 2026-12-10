@@ -4,6 +4,7 @@ import { GlassIcon } from '../../shared/components/GlassIcon'
 import { cancelSearch, connectToDevice, disconnectDevice, openBluetoothSettings, watchForBluetoothOn } from '../ble/connectDevice'
 import { getRememberedDevice, isLinked, setAutoConnect, useDeviceLink } from '../ble/deviceLink'
 import { PumpCleanBanner } from '../pour/PumpCleanBanner'
+import { playPour } from '../../shared/playBuzzer'
 
 // Six dots around the ring, starting at the top and going clockwise, in
 // the same 108-unit space as the app icon.
@@ -13,6 +14,9 @@ const DOTS = [0, 60, 120, 180, 240, 300].map((deg) => {
 })
 
 const IS_WEB = Capacitor.getPlatform() === 'web'
+
+// app/connect-pour: how long the "connected" pour plays before moving on.
+const POUR_MS = 1750
 
 // What the circle says in each state. Failure codes come from
 // connectDevice.js's ConnectError.
@@ -56,7 +60,9 @@ const MESSAGES = {
  * after the splash. The big circle is the app's own mark (six dots around
  * a shot glass): tapping it turns on Bluetooth and searches for the
  * device, the dots light up in sequence while it searches, and on success
- * they all light and the glass fills before continuing. Tapping it again
+ * they all light and the glass fills before continuing (app/connect-pour:
+ * a stream pours from the top dot into the glass, with a pouring sound and
+ * a clink, only on a fresh connect, not when coming back to a kept link). Tapping it again
  * while searching cancels. "Use without the device" stays one tap away
  * underneath for manual rounds.
  *
@@ -110,8 +116,9 @@ export function StartScreen({ onChooseManual, onConnected }) {
       const deviceId = await connectToDevice({ auto: auto === true })
       if (!mounted.current) return
       setStatus('connected')
-      // Let the "all lit + glass fills" moment land before moving on.
-      setTimeout(() => mounted.current && onConnected(deviceId), 1100)
+      playPour()
+      // Let the pour (stream, glass fills, clink) land before moving on.
+      setTimeout(() => mounted.current && onConnected(deviceId), POUR_MS)
     } catch (err) {
       if (!mounted.current) return
       // A launch-time attempt that fails just falls back to "Tap to
@@ -163,7 +170,11 @@ export function StartScreen({ onChooseManual, onConnected }) {
             the last session skipped the rinse. */}
         <PumpCleanBanner compact deviceConnected={status === 'linked'} />
 
-        <div className="flex flex-col items-center gap-4 [@media(max-height:760px)]:gap-3" data-state={visual}>
+        <div
+          className="flex flex-col items-center gap-4 [@media(max-height:760px)]:gap-3"
+          data-state={visual}
+          data-pour={status === 'connected' ? 'on' : undefined}
+        >
           <button
             type="button"
             onClick={() => handleCircle()}
@@ -178,6 +189,18 @@ export function StartScreen({ onChooseManual, onConnected }) {
             className="relative h-60 w-60 rounded-full bg-smoke/60 ring-1 ring-smoke-light transition active:scale-95 disabled:active:scale-100 [@media(max-height:760px)]:h-56 [@media(max-height:760px)]:w-56"
           >
             <svg viewBox="22 22 64 64" className="h-full w-full p-6 text-ember" aria-hidden="true">
+              {/* app/connect-pour: falls from the top dot into the glass. */}
+              <line
+                className="connect-stream"
+                x1="54"
+                y1="33"
+                x2="54"
+                y2="63"
+                pathLength="100"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
               <circle className="connect-ring" cx="54" cy="54" r="26" fill="none" stroke="currentColor" strokeWidth="0.9" />
               {DOTS.map((d, i) => (
                 <circle

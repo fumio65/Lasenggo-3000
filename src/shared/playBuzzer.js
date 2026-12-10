@@ -4,7 +4,9 @@
  * 2026-12-08; was a short two-beep buzzer). Synthesized with the Web Audio API instead of an audio file —
  * no asset to bundle or fail to load, and it matches this app's
  * offline-first stance (ARCHITECTURE.md): nothing here depends on a
- * network round-trip or even a successful file fetch.
+ * network round-trip or even a successful file fetch. (app/real-pour-sound:
+ * the clink and rinse chime are now two small bundled recordings, with these
+ * synthesized versions as the fallback; see DECISIONS.md.)
  *
  * One `AudioContext` is created lazily and reused across calls (creating
  * a new one per beep is wasteful and some browsers cap how many can
@@ -15,6 +17,11 @@
  * made).
  */
 import { vibrate } from './vibrate'
+import { renderPour } from './pourSynth'
+// app/real-pour-sound: recorded glass taps (CC0, see sounds/CREDITS.txt),
+// bundled with the app, so still nothing is fetched from the network.
+import clinkUrl from './sounds/clink.mp3'
+import doneUrl from './sounds/done.mp3'
 
 let audioCtx = null
 
@@ -84,7 +91,9 @@ export function playHeadsUp() {
  * the person picks a timer duration unlocks sound for the ticks after it. */
 export function primeAudio() {
   const ctx = getAudioContext()
-  if (ctx) ctx.resume().catch(() => {})
+  if (!ctx) return
+  ctx.resume().catch(() => {})
+  loadSamples(ctx)
 }
 
 // app/timer-alarm: the time's-up alarm. One "cycle" is ~1.5–2.2s of sound
@@ -260,4 +269,322 @@ export function startAlarm() {
     stopCycle()
   }
   return stop
+}
+
+/** app/pour-sounds: a live liquid sound that plays until stopped, used for a
+ * real pour, the Clean pump rinse, the hose fill, and the start screen's
+ * connect moment. app/real-pour-sound: rendered from a model of real liquid
+ * (ringing air bubbles + the stream + the glass's air column, pourSynth.js)
+ * instead of plain filtered noise and sine "glugs", which sounded fake.
+ *   rise:   seconds the glass takes to fill (pitch climbs over it, a pour);
+ *           0 is a flat stream into a sink or container (a rinse), looped.
+ *   volume: peak gain.
+ * Returns stop({ ending }): ending 'clink' (a finished pour), 'done' (a
+ * finished rinse) or nothing (just fades out). Never throws; silent if
+ * audio is unavailable or still locked. */
+export function startPourSound({ rise = 1.2, volume = 0.45, style = getPourStyle() } = {}) {
+  // app/pour-sound-style: the group's pick in Menu → Pour sound.
+  if (style === 'vibrate' || style === 'off') return () => {}
+  if (style === 'classic') return startClassicPourSound({ rise, volume: volume * 0.7 })
+  const ctx = getAudioContext()
+  if (!ctx) return () => {}
+  ctx.resume().catch(() => {})
+  loadSamples(ctx)
+  const now = ctx.currentTime + 0.01
+
+  const source = ctx.createBufferSource()
+  source.buffer = takePourBuffer(ctx, rise)
+  source.loop = rise <= 0
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(0, now)
+  gain.gain.linearRampToValueAtTime(volume, now + 0.03)
+  source.connect(gain)
+  gain.connect(ctx.destination)
+  source.start(now)
+
+  let stopped = false
+  return function stop({ ending } = {}) {
+    if (stopped) return
+    stopped = true
+    const t = ctx.currentTime
+    gain.gain.cancelScheduledValues(t)
+    gain.gain.setValueAtTime(gain.gain.value, t)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18)
+    try {
+      source.stop(t + 0.22)
+    } catch {
+      // already stopped
+    }
+    if (ending === 'clink') playClink(ctx, t + 0.08)
+    else if (ending === 'done') playDoneChime(ctx, t + 0.08)
+  }
+}
+
+// app/pour-sound-style: which pour sound plays (Menu → Pour sound), saved
+// on this phone like the alarm. 'vibrate' keeps the buzz, 'off' drops both.
+const POUR_STYLE_KEY = 'lasenggo.pourSound'
+export const POUR_STYLES = [
+  { id: 'real', label: 'Realistic', hint: 'Bubbling pour, real glass clink' },
+  { id: 'classic', label: 'Classic', hint: 'The first version: synth pour and chime' },
+  { id: 'vibrate', label: 'Vibrate only', hint: 'No sound, the phone buzzes' },
+  { id: 'off', label: 'Off', hint: 'No sound, no vibration' },
+]
+const DEFAULT_POUR_STYLE = 'real'
+
+export function getPourStyle() {
+  try {
+    const id = localStorage.getItem(POUR_STYLE_KEY)
+    return POUR_STYLES.some((s) => s.id === id) ? id : DEFAULT_POUR_STYLE
+  } catch {
+    return DEFAULT_POUR_STYLE
+  }
+}
+
+export function setPourStyle(id) {
+  try {
+    localStorage.setItem(POUR_STYLE_KEY, id)
+  } catch {
+    // storage unavailable: the choice lasts until the app closes
+  }
+}
+
+/** Preview for the Pour sound picker: a short pour ending on its clink, in
+ * the given style ('vibrate' buzzes instead). Returns stop(). */
+export function previewPourSound(style) {
+  if (style === 'vibrate') {
+    vibrate([200, 80, 200, 80, 60, 80, 60])
+    return () => {}
+  }
+  const stop = startPourSound({ rise: 1.6, style })
+  const timer = setTimeout(() => stop({ ending: 'clink' }), 1600)
+  return () => {
+    clearTimeout(timer)
+    stop()
+  }
+}
+
+// app/pour-sound-style 'classic': the first pour sound (2026-12-09), kept as
+// a choice: looping band-passed noise with small sine "glugs" on top, and
+// the synthesized clink/chime.
+function startClassicPourSound({ rise, volume }) {
+  const ctx = getAudioContext()
+  if (!ctx) return () => {}
+  ctx.resume().catch(() => {})
+  const now = ctx.currentTime + 0.02
+
+  const len = ctx.sampleRate * 2
+  const buffer = ctx.createBuffer(1, len, ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
+  const noise = ctx.createBufferSource()
+  noise.buffer = buffer
+  noise.loop = true
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  if (rise > 0) {
+    band.Q.value = 2.2
+    band.frequency.setValueAtTime(550, now)
+    band.frequency.exponentialRampToValueAtTime(1700, now + rise)
+  } else {
+    band.Q.value = 1.1
+    band.frequency.setValueAtTime(900, now)
+  }
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(0, now)
+  gain.gain.linearRampToValueAtTime(volume, now + 0.08)
+  noise.connect(band)
+  band.connect(gain)
+  gain.connect(ctx.destination)
+  noise.start(now)
+
+  const startedAt = now
+  function glug(t) {
+    const progress = rise > 0 ? Math.min(1, (t - startedAt) / rise) : 0.3
+    const base = 260 + progress * 420
+    const osc = ctx.createOscillator()
+    const g = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(base, t)
+    osc.frequency.exponentialRampToValueAtTime(base * 1.8, t + 0.05)
+    g.gain.setValueAtTime(0, t)
+    g.gain.linearRampToValueAtTime(volume * 0.38, t + 0.008)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06)
+    osc.connect(g)
+    g.connect(ctx.destination)
+    osc.start(t)
+    osc.stop(t + 0.07)
+  }
+  let nextGlug = now + 0.1
+  function scheduleGlugs() {
+    while (nextGlug < ctx.currentTime + 0.3) {
+      glug(nextGlug)
+      nextGlug += (rise > 0 ? 0.11 : 0.22) + Math.random() * 0.08
+    }
+  }
+  scheduleGlugs()
+  const glugTimer = setInterval(scheduleGlugs, 100)
+
+  let stopped = false
+  return function stop({ ending } = {}) {
+    if (stopped) return
+    stopped = true
+    clearInterval(glugTimer)
+    const t = ctx.currentTime
+    gain.gain.cancelScheduledValues(t)
+    gain.gain.setValueAtTime(gain.gain.value, t)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2)
+    noise.stop(t + 0.25)
+    if (ending === 'clink') playClink(ctx, t + 0.1, { synth: true })
+    else if (ending === 'done') playDoneChime(ctx, t + 0.1, { synth: true })
+  }
+}
+
+/** Renders the pour for a portion ahead of time (in idle time), so the
+ * sound can start the instant the pump does. Call it when the portion is
+ * picked; startPourSound renders on the spot if nothing is ready. */
+export function preparePourSound(rise) {
+  if (getPourStyle() !== 'real') return
+  const ctx = getAudioContext()
+  if (!ctx) return
+  loadSamples(ctx)
+  const key = pourKey(rise)
+  if (pourCache.has(key)) return
+  setTimeout(() => {
+    if (!pourCache.has(key)) cachePour(key, buildPourBuffer(ctx, rise))
+  }, 0)
+}
+
+// Rendered pours by length, so the same portion doesn't re-render while
+// the pump is starting. Each one is used once and replaced in the
+// background, so no two pours sound exactly alike.
+const pourCache = new Map()
+const POUR_CACHE_MAX = 6
+
+function pourKey(rise) {
+  return rise > 0 ? `fill:${rise.toFixed(2)}` : 'flat'
+}
+
+function cachePour(key, buffer) {
+  pourCache.set(key, buffer)
+  while (pourCache.size > POUR_CACHE_MAX) pourCache.delete(pourCache.keys().next().value)
+}
+
+function takePourBuffer(ctx, rise) {
+  const key = pourKey(rise)
+  const buffer = pourCache.get(key) ?? buildPourBuffer(ctx, rise)
+  if (rise > 0) {
+    pourCache.delete(key)
+    setTimeout(() => cachePour(key, buildPourBuffer(ctx, rise)), 1500)
+  } else {
+    cachePour(key, buffer) // the rinse loop can be reused as is
+  }
+  return buffer
+}
+
+function buildPourBuffer(ctx, rise) {
+  const sr = ctx.sampleRate
+  let data
+  if (rise > 0) {
+    // A second past the expected end, in case the pump runs a little long.
+    data = renderPour({ seconds: rise + 1, sampleRate: sr, fill: true, riseSeconds: rise })
+  } else {
+    // 5 s that loops without a seam: the extra half second is crossfaded
+    // into the start.
+    const loop = Math.floor(5 * sr)
+    const fade = Math.floor(0.5 * sr)
+    const raw = renderPour({ seconds: (loop + fade) / sr, sampleRate: sr, fill: false })
+    data = raw.slice(0, loop)
+    for (let i = 0; i < fade; i++) {
+      const a = i / fade
+      data[i] = raw[i] * a + raw[loop + i] * (1 - a)
+    }
+  }
+  const buffer = ctx.createBuffer(1, data.length, sr)
+  buffer.copyToChannel(data, 0)
+  return buffer
+}
+
+// The recorded taps, decoded once. Until they're ready (or if decoding
+// fails) the old synthesized versions play instead.
+const samples = {}
+let samplesRequested = false
+
+function loadSamples(ctx) {
+  if (samplesRequested) return
+  samplesRequested = true
+  ;[
+    ['clink', clinkUrl],
+    ['done', doneUrl],
+  ].forEach(([name, url]) => {
+    fetch(url)
+      .then((res) => res.arrayBuffer())
+      .then((bytes) => ctx.decodeAudioData(bytes))
+      .then((buffer) => {
+        samples[name] = buffer
+      })
+      .catch((err) => console.warn(`Couldn't load the ${name} sound`, err))
+  })
+}
+
+function playSample(ctx, name, at, peak) {
+  const buffer = samples[name]
+  if (!buffer) return false
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  const g = ctx.createGain()
+  g.gain.value = peak
+  source.connect(g)
+  g.connect(ctx.destination)
+  source.start(at)
+  return true
+}
+
+// A glass clink: two real glasses touching; synthesized partials if the
+// recording isn't loaded yet.
+function playClink(ctx, at, { synth = false } = {}) {
+  if (!synth && playSample(ctx, 'clink', at, 0.6)) return
+  ;[
+    [2093, 0.14],
+    [3136, 0.07],
+  ].forEach(([freq, peak]) => {
+    const osc = ctx.createOscillator()
+    const g = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.value = freq
+    g.gain.setValueAtTime(0, at)
+    g.gain.linearRampToValueAtTime(peak, at + 0.004)
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.6)
+    osc.connect(g)
+    g.connect(ctx.destination)
+    osc.start(at)
+    osc.stop(at + 0.65)
+  })
+}
+
+// Rinse finished: two glass taps, rising; sine notes as the fallback.
+function playDoneChime(ctx, at, { synth = false } = {}) {
+  if (!synth && playSample(ctx, 'done', at, 0.5)) return
+  ;[
+    [0, 784],
+    [0.18, 1175],
+  ].forEach(([offset, freq]) => {
+    const osc = ctx.createOscillator()
+    const g = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.value = freq
+    g.gain.setValueAtTime(0, at + offset)
+    g.gain.linearRampToValueAtTime(0.25, at + offset + 0.01)
+    g.gain.exponentialRampToValueAtTime(0.0001, at + offset + 0.5)
+    osc.connect(g)
+    g.connect(ctx.destination)
+    osc.start(at + offset)
+    osc.stop(at + offset + 0.55)
+  })
+}
+
+/** app/connect-pour: the start screen's "connected" moment, a ~1.2s pour
+ * ending in a clink, timed with the stream + filling glass animation. */
+export function playPour() {
+  const stop = startPourSound({ rise: 1.15 })
+  setTimeout(() => stop({ ending: 'clink' }), 1150)
 }

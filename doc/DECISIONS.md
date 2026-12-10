@@ -2709,6 +2709,14 @@ reminder; a mis-tap meant pouring through a dirty hose with no warning
 at all, so it confirms. Reminders saved before this change have no
 sessionId, so resuming that session shows the dialog once; harmless.
 
+**Update (2026-12-09, app/clean-then-continue)**: Clean now no longer
+drops the Start / Resume it interrupted. After a rinse opened from this
+dialog, the rinse dialog's main button is that action ("Start session" /
+"Resume session") and goes straight in, with Run again beside it; Cancel
+before any rinse still starts nothing. **Why**: user-reported: the old
+Done closed the rinse and left them on Who's joining to tap Start again,
+which read as the app forgetting what they were doing.
+
 ## People: a profile page per person
 
 **Decision**: tapping a person on the People screen opens a profile
@@ -2911,3 +2919,17 @@ white-and-blue icon. `npx cap sync android` currently fails here
 ("Could not find installation of TypeScript", needed to read
 `capacitor.config.ts`); the res/ icons don't need the sync, the splash
 color does.
+
+## Sounds: two bundled recordings, the pour still synthesized (2026-12-11)
+- **Decision:** the clink and the rinse chime are small recorded MP3s bundled with the
+  app (`src/shared/sounds/`, CC0 glass taps from FreePats); everything else, the pour
+  included, stays synthesized in code (`pourSynth.js`, `playBuzzer.js`).
+- **Why:** the user found the synthesized pour and clink fake. A glass clink can't be
+  faked convincingly in a few oscillators, and a free recording of it exists. No pour
+  recording with a clear free licence was reachable, and a pour has to fit any portion
+  length, so it's modelled from how liquid really sounds (bubbles + stream + rising
+  glass resonance) rather than looped from a clip.
+- **Still offline-first:** the files ship inside the app bundle, nothing is fetched
+  from the network; if decoding fails the old synthesized clink/chime play instead.
+- **Revisit if:** the user records the real pump pouring into a glass; that recording
+  could replace the synthesized pour.

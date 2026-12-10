@@ -40,7 +40,9 @@ import { VolumeInput } from '../../shared/components/VolumeInput'
 import { parseVolumeToMl, volumeMlToInput } from '../pour/volumeUnits'
 import { DrinkNameInput } from '../../shared/components/DrinkNameInput'
 import { leftMlFor } from '../pour/drinkOutcome'
-import { pourOnDevice, stopDevice, useDeviceLink } from '../ble/deviceLink'
+import { onDeviceStatus, pourOnDevice, stopDevice, useDeviceLink } from '../ble/deviceLink'
+import { preparePourFeedback, startPourFeedback } from '../pour/pourFeedback'
+import { NoCupDialog } from '../pour/NoCupDialog'
 import { SessionDeviceStatus } from '../ble/SessionDeviceStatus'
 import { AlarmSoundSheet } from './AlarmSoundSheet'
 import { BellIcon } from '../../shared/components/BellIcon'
@@ -463,6 +465,9 @@ export function ActiveSessionScreen({
   // connection). Cleared by the next Pour/Pass or a tap on it.
   const deviceLink = useDeviceLink()
   const [pourNotice, setPourNotice] = useState(null)
+  // app/no-cup-dialog: { drinker, kind } of a pour the device refused for
+  // no cup, so Pour now in the dialog can retry the same one.
+  const [noCup, setNoCup] = useState(null)
   // app/ble-reconnect-handling: while the device is away (App shows the
   // reconnect dialog) Pour waits; "Continue by hand" switches App to
   // manual, and this says so once, since Pour changes meaning.
@@ -673,6 +678,10 @@ export function ActiveSessionScreen({
   // the POUR row (events.ml) so the group's own sizes are what's counted.
   const pourMlRef = useRef(pourMl)
   pourMlRef.current = pourMl
+  // app/real-pour-sound: have this portion's pour sound ready before Pour.
+  useEffect(() => {
+    if (mode === 'hardware' && pourMl) preparePourFeedback(pourMl)
+  }, [mode, pourMl])
 
   // app/drink-switchback: which drink a POUR should be tagged against —
   // read via a ref inside onEvent for the same reason volumeIdRef is
@@ -866,18 +875,31 @@ export function ActiveSessionScreen({
     }
 
     setIsPouring(true)
-    pourOnDevice(pourMlRef.current)
+    // app/pour-sounds: sound + buzz from the moment the pump really starts
+    // (POURING), so a NO_CUP refusal stays silent.
+    const ml = pourMlRef.current
+    let finishFeedback = null
+    const offPouring = onDeviceStatus((status) => {
+      if (status === 'POURING' && !finishFeedback) finishFeedback = startPourFeedback({ kind: 'pour', ml })
+    })
+    const endFeedback = (outcome) => {
+      offPouring()
+      finishFeedback?.(outcome)
+    }
+    pourOnDevice(ml)
       .then((result) => {
         setIsPouring(false)
+        endFeedback(result === 'POURED' ? 'done' : 'stopped')
         if (result === 'POURED') confirm()
         else if (result === 'NO_CUP') {
-          setPourNotice({ tone: 'warn', text: 'No cup on the Lasenggo 3000. Put a cup down, then tap Pour again.' })
+          setNoCup({ drinker: pourer, kind })
         } else {
           setPourNotice({ tone: 'info', text: 'Pour stopped. Nothing was logged; tap Pour to try again.' })
         }
       })
       .catch((err) => {
         setIsPouring(false)
+        endFeedback('stopped')
         console.error('Pour failed', err)
         setPourNotice({
           tone: 'warn',
@@ -2117,6 +2139,21 @@ export function ActiveSessionScreen({
             </div>
           </div>
         </div>
+      )}
+
+      {/* app/no-cup-dialog: the device refused a pour, no cup on the scale. */}
+      {noCup && !isPouring && !pendingPour && (
+        <NoCupDialog
+          name={noCup.drinker?.name}
+          ml={pourMlRef.current}
+          cupReady={deviceLink.status === 'CUP_DETECTED'}
+          onCancel={() => setNoCup(null)}
+          onPour={() => {
+            const { drinker, kind } = noCup
+            setNoCup(null)
+            startPour(drinker, kind)
+          }}
+        />
       )}
 
       {/* app/pass-confirm: same dialog shape as the Tapon confirm. */}

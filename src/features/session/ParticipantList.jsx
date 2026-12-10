@@ -4,6 +4,7 @@ import { PumpCleanBanner } from '../pour/PumpCleanBanner'
 import { usePumpCleanReminder } from '../pour/pumpCleanReminder'
 import { AppMenuSheet } from './AppMenuSheet'
 import { AlarmSoundSheet } from './AlarmSoundSheet'
+import { PourSoundSheet } from './PourSoundSheet'
 import { GlassPickDialog } from '../pour/GlassPickDialog'
 import { DrinkTimerChoices } from './DrinkTimerChoices'
 import { getDrinkTimer, setDrinkTimer } from './drinkTimer'
@@ -202,6 +203,7 @@ export function ParticipantList({
   // pump, Theme).
   const [menuOpen, setMenuOpen] = useState(false)
   const [alarmSheetOpen, setAlarmSheetOpen] = useState(false)
+  const [pourSheetOpen, setPourSheetOpen] = useState(false)
   const [pickingGlass, setPickingGlass] = useState(false)
   const [drinkTimer, setDrinkTimerState] = useState(getDrinkTimer)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
@@ -638,8 +640,10 @@ export function ParticipantList({
           onResetData={onResetData}
           onDisconnect={mode === 'hardware' ? onDisconnect : null}
           onAlarmSound={() => setAlarmSheetOpen(true)}
+          onPourSound={() => setPourSheetOpen(true)}
         />
         {alarmSheetOpen && <AlarmSoundSheet onClose={() => setAlarmSheetOpen(false)} />}
+        {pourSheetOpen && <PourSoundSheet onClose={() => setPourSheetOpen(false)} />}
 
         {/* app/pump-clean-reminder: shown until a rinse finishes after a
             session that poured with the device and skipped cleaning. */}

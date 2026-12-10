@@ -42,3 +42,23 @@ export function vibrate(pattern) {
   })
   return () => timers.forEach(clearTimeout)
 }
+
+/** app/pour-sounds: a steady pulsing buzz for as long as something runs
+ * (the pump), as short pulses so it can stop the moment it's told to:
+ * Haptics can't cancel a long vibration already started. Stops by itself
+ * after maxMs. Returns stop(). */
+export function startRumble({ pulseMs = 110, gapMs = 70, maxMs = 30000 } = {}) {
+  const startedAt = Date.now()
+  let timer = null
+  let stopped = false
+  function pulse() {
+    if (stopped || Date.now() - startedAt > maxMs) return
+    vibrate(pulseMs)
+    timer = setTimeout(pulse, pulseMs + gapMs)
+  }
+  pulse()
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+  }
+}

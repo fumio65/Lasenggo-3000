@@ -213,6 +213,8 @@
      Looping is right here (unlike the splash): the app really is waiting
      on the device;
    - connected: every dot lit and the glass fills, the splash's last frame;
+     on a fresh connect (data-pour='on', app/connect-pour) a stream falls
+     from the top dot first and the glass fills under it;
    - failed: dots dim further until the next try. */
 .connect-dot {
   transform-box: fill-box;
@@ -250,6 +252,30 @@
 }
 [data-state='connected'] .connect-liquid {
   transform: scaleY(1);
+}
+/* app/connect-pour: the stream's head falls (0-16%), it pours while the
+   glass fills, then its tail drops in (82-100%). Timed with playPour(). */
+.connect-stream {
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 100;
+}
+[data-pour='on'] .connect-stream {
+  animation: connect-stream 1.35s linear forwards;
+}
+[data-pour='on'] .connect-liquid {
+  transition-duration: 950ms;
+  transition-delay: 220ms;
+}
+@keyframes connect-stream {
+  0% { stroke-dashoffset: 100; }
+  16% { stroke-dashoffset: 0; }
+  82% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -100; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-pour='on'] .connect-stream {
+    animation: none;
+  }
 }
 @keyframes connect-dot-search {
   0%, 100% { opacity: 0.25; transform: scale(0.8); }
