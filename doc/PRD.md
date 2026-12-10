@@ -11,8 +11,9 @@ confirms each drink, so the group gets the social ritual without manual pouring.
   LED confirm the result before turn advances
 - **Pass** button: advances turn locally, no hardware interaction
 - Cup detection: pour is rejected if no cup is present (`NO_CUP`)
-- LED glows while cup has liquid, turns off when empty/removedV
-- Configurable pour volume: Light (~15mL) / Standard (~30mL, default) / Heavy (~50mL)
+- LED glows while cup has liquid, turns off when empty/removed
+- Configurable pour volume: Light / Standard (default) / Heavy, sized per glass and
+  editable (app/custom-portions); each pour sends its exact mL to the device (`POUR:<ml>`)
 - Fully offline-capable (BLE + local storage; no internet required to run a session)
 - Sync: session/event data pushed to Supabase when internet is available
 - Anonymous, login-free usage (Supabase anonymous auth, device-based identity)
@@ -24,7 +25,8 @@ confirms each drink, so the group gets the social ritual without manual pouring.
 - iOS support (Capacitor/Android-first; BLE plugin is Android-focused)
 - User accounts / cross-device login (history is per-device via anonymous auth, not
   shared across a group's multiple phones yet)
-- Named sessions ("Jojo's Birthday"), leaderboard ranking across sessions, QR pairing
+- Leaderboard ranking across sessions, QR pairing (named sessions were pulled
+  forward and shipped, see TASKS.md "Session naming")
 - Per-liquid-type calibration, battery reporting
   (all approved as fast-follow features, not required for MVP — see TASKS.md backlog).
   The flush cycle was pulled forward as app/clean-pump (a timed water rinse of the
@@ -42,7 +44,9 @@ confirms each drink, so the group gets the social ritual without manual pouring.
 - **No internet dependency at point of use** — many tagayan locations (rural, outdoor,
   fiestas) have no WiFi/data; BLE is mandatory, not WiFi/MQTT
 - **Food/alcohol-safe hardware** — pump and tubing must be food-grade (silicone over
-  vinyl); no metal-liquid contact in the pump itself (peristaltic only)
+  vinyl); no metal-liquid contact in the pump itself. **Currently not met:** the
+  prototype uses a 385 diaphragm pump with no food-grade rating (see DECISIONS.md,
+  "Pump swapped"); whether to return to a food-safe pump for real use is an open question
 - **Cup-shape agnostic** — tagayan uses whatever vessel is on hand; detection must not
   assume a fixed cup size/shape (hence weight/delta-based detection, not fixed thresholds)
 - **Android-first distribution** — React + Tailwind, wrapped via Capacitor into an APK;
@@ -54,7 +58,7 @@ confirms each drink, so the group gets the social ritual without manual pouring.
 | Component | Purpose | Notes | Sourced Pick |
 |---|---|---|---|
 | **ESP32** | Main controller — BLE peripheral, runs pump/sensor/LED logic | Built-in BLE, no separate Arduino needed | Already on hand |
-| **12V peristaltic pump** | Dispenses the drink | Food-safe; liquid only touches silicone tubing, not pump internals | INTLLAB 12V 5W Peristaltic Liquid Pump, ID:3mm OD:5mm, 19-100 mL/min — ₱409 ([Shopee](https://shopee.ph/INTLLAB-12V-5W-Peristaltic-Liquid-Pump-ID-3mm-OD-5mm-19~100-mL-min-i.18252381.10850820811)) |
+| **12V pump** | Dispenses the drink | **In use:** "385" 12V DC diaphragm pump, 1.8 L/min (≈30 mL/s, calibrated `ML_PER_SEC = 30`), 0.25 A. Liquid touches the diaphragm and valves; not food-grade rated. Prime the hose before a session (it drains back when idle) | Originally picked: INTLLAB 12V 5W Peristaltic Liquid Pump, ID:3mm OD:5mm, 19-100 mL/min — ₱409 ([Shopee](https://shopee.ph/INTLLAB-12V-5W-Peristaltic-Liquid-Pump-ID-3mm-OD-5mm-19~100-mL-min-i.18252381.10850820811)) |
 | **MOSFET or relay module** | Switches 12V pump power from ESP32 GPIO | ESP32 GPIO cannot drive the pump directly | "1 2 4 8 Channel 5V 12V 10A Relay Module with Optocoupler" — **5V, 1 Channel** variant (5V-rated input matches ESP32's 3.3V trigger; the 12V-rated variant would not reliably switch off 3.3V logic) ([Shopee](https://shopee.ph/1-2-4-8-Channel-5V-12V-10A-Relay-Module-with-Optocoupler-i.18252381.670803085)) |
 | **Load cell + HX711 amplifier** | Detects cup presence and liquid weight (delta-based) | Chosen over IR/ultrasonic/capacitive — works regardless of cup/glass shape | "Load Cell Amplifier HX711 & Straight Bar Load Cell Weight Sensor" — **"HX711 & 1kg"** bundle variant (1kg gives finer resolution for the small gram-level deltas this system measures, vs. 3kg-20kg options) ([Shopee](https://shopee.ph/Load-Cell-Amplifier-HX711-Straight-Bar-Load-Cell-Weight-Sensor-1kg-3kg-5kg-10kg-20kg-i.18252381.314947306)) |
 | **WS2812B (NeoPixel) LED ring** | Visual feedback: glows when liquid present, off when empty/no cup | Single GPIO data line; needs 5V supply, shared ground with ESP32 | "Rgb LED Breakout 5050 Smd Ws2812 RGB Addressable Pixel LED Module" — **"8 Bit (Circle)"** variant ([Shopee](https://shopee.ph/Rgb-LED-Breakout-5050-Smd-Ws2812-RGB-Addressable-Pixel-LED-Module-Strip-Light-i.1367148707.42353675866)) |
@@ -70,7 +74,8 @@ confirms each drink, so the group gets the social ritual without manual pouring.
 - Cloud sync / backend: Supabase (Postgres + anonymous auth) — a managed backend-as-a-
   service; no custom server is written or hosted, app talks to Supabase directly via its
   client SDK
-- Firmware: ESP32 (Arduino framework or ESP-IDF — TBD by firmware owner)
+- Firmware: ESP32, Arduino framework, flashed from the Arduino IDE
+  (`firmware/lasenggo3000/`, setup in `firmware/README.md`)
 
 ## References
 - Full technical decisions and rationale: see `tagaybox_spec.md`
