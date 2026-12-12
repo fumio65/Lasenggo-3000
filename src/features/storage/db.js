@@ -165,6 +165,7 @@ export async function initDatabase() {
   await migrateAddEventStandIn()
   await migrateAddPersonHiddenAt()
   await migrateAddEventMl()
+  await migrateAddParticipantSeat()
   return db
 }
 
@@ -339,6 +340,15 @@ async function migrateAddPersonHiddenAt() {
 async function migrateAddEventMl() {
   if (await columnExists('events', 'ml')) return
   await db.execute('ALTER TABLE events ADD COLUMN ml INTEGER')
+}
+
+/** app/reorder-mid-session: adds `participants.seat`, the person's place in
+ * the turn order (0 = first). Written at Start session and on every
+ * Manage participants reorder. NULL on rows from before this column, which
+ * keep their insertion order (`ORDER BY COALESCE(seat, 0), rowid`). */
+async function migrateAddParticipantSeat() {
+  if (await columnExists('participants', 'seat')) return
+  await db.execute('ALTER TABLE participants ADD COLUMN seat INTEGER')
 }
 
 /** Returns the open connection. Throws if `initDatabase()` hasn't run yet. */

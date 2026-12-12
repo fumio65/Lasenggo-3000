@@ -8,6 +8,7 @@ import { SpeakerIcon } from '../../shared/components/SpeakerIcon'
 import { TrashIcon } from '../../shared/components/TrashIcon'
 import { BluetoothIcon } from '../../shared/components/BluetoothIcon'
 import { BellIcon } from '../../shared/components/BellIcon'
+import { useTurnVoice, setTurnVoice, sayTurn } from './turnVoice'
 
 /**
  * app/app-menu: everything on Who's joining that isn't about this round
@@ -40,6 +41,9 @@ export function AppMenuSheet({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
+
+  // app/turn-voice: a switch row, flipped in place (the Menu stays open).
+  const turnVoiceOn = useTurnVoice()
 
   const pick = (action) => () => {
     onClose()
@@ -83,6 +87,17 @@ export function AppMenuSheet({
         onAlarmSound && { icon: BellIcon, label: 'Alarm sound', hint: 'When the drink timer runs out', onClick: onAlarmSound },
         // app/pour-sound-style
         onPourSound && { icon: SpeakerIcon, label: 'Pour sound', hint: 'While the pump pours or rinses', onClick: onPourSound },
+        // app/turn-voice: switching it on says a sample.
+        {
+          icon: SpeakerIcon,
+          label: 'Say whose turn',
+          hint: 'Calls out their name each turn',
+          toggle: turnVoiceOn,
+          onClick: () => {
+            setTurnVoice(!turnVoiceOn)
+            if (!turnVoiceOn) sayTurn({ name: 'Juan' }, { force: true })
+          },
+        },
         // app/reset-all-data: last row, red, opens a type-RESET confirm.
         onResetData && {
           icon: TrashIcon,
@@ -129,12 +144,14 @@ export function AppMenuSheet({
           <div key={group.title} className="space-y-1.5">
             <p className="px-1 text-xs font-semibold uppercase tracking-wider text-paper-dim">{group.title}</p>
             <ul className="divide-y divide-smoke-light overflow-hidden rounded-2xl bg-ink/50 ring-1 ring-smoke-light">
-              {group.items.map(({ icon: Icon, label, hint, onClick, disabled, tag, danger }) => (
+              {group.items.map(({ icon: Icon, label, hint, onClick, disabled, tag, danger, toggle }) => (
                 <li key={label}>
                   <button
                     type="button"
-                    onClick={pick(onClick)}
+                    onClick={toggle === undefined ? pick(onClick) : onClick}
                     disabled={disabled}
+                    role={toggle === undefined ? undefined : 'switch'}
+                    aria-checked={toggle === undefined ? undefined : toggle}
                     className="flex w-full items-center gap-3 px-3 py-3 text-left transition hover:bg-smoke-light active:bg-smoke-light disabled:cursor-not-allowed disabled:hover:bg-transparent"
                   >
                     <span
@@ -159,7 +176,18 @@ export function AppMenuSheet({
                       </span>
                       <span className="block truncate text-xs text-paper-dim">{hint}</span>
                     </span>
-                    {!disabled && (
+                    {toggle !== undefined ? (
+                      <span
+                        aria-hidden="true"
+                        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${toggle ? 'bg-ember' : 'bg-smoke-light'}`}
+                      >
+                        <span
+                          className={`absolute top-0.5 h-5 w-5 rounded-full shadow transition-transform ${
+                            toggle ? 'translate-x-[18px] bg-on-ember' : 'translate-x-0.5 bg-paper-dim'
+                          }`}
+                        />
+                      </span>
+                    ) : !disabled && (
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-paper-dim" aria-hidden="true">
                         <path d="m9 6 6 6-6 6" />
                       </svg>

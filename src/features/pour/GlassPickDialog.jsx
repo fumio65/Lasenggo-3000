@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CUP_SIZES, presetsFor } from './portions'
 import { CupGauge, MiniCup } from './CupGauge'
+import { Stepper } from '../../shared/components/Stepper'
 
 const CUSTOM_MIN = 20
 const CUSTOM_MAX = 500
@@ -21,8 +22,8 @@ const PORTIONS = [
  * to it, so "Heavy goes to the brim" is visible before anything is poured.
  * The portion tapped there is also where the session starts (Standard
  * unless changed), so Who's joining has no separate glass/portion picker.
- * Glasses are a 3-column grid plus Custom, a size set with a slider and
- * − / + (no keyboard, which used to cover the dialog). Start begins the
+ * Glasses are a 3-column grid plus Custom, a size set with the shared
+ * − / + Stepper (hold to repeat; no keyboard, which used to cover the dialog). Start begins the
  * session with the chosen glass. The glass in use (Shot glass unless
  * changed on Who's joining) is preselected, so the usual case is one tap.
  * Sized to fit a ~700px phone screen; the middle scrolls if it can't.
@@ -150,39 +151,23 @@ export function GlassPickDialog({ settings, onPick, onCancel }) {
             </button>
           </div>
 
-          {/* Custom size: slider + − / +, no keyboard. */}
+          {/* Custom size: the same − / + stepper as the portion editor
+              (hold to change fast), no keyboard. */}
           {customOpen && (
-            <div className="space-y-1.5 rounded-2xl bg-ink/60 px-3 py-2 ring-1 ring-smoke-light">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCustom(customMl - CUSTOM_STEP)}
-                  aria-label="5 mL smaller"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-smoke text-lg font-semibold text-paper ring-1 ring-smoke-light active:scale-95"
-                >
-                  −
-                </button>
-                <input
-                  type="range"
+            <div className="space-y-1.5 rounded-2xl bg-ink/60 px-3 py-2.5 ring-1 ring-smoke-light">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-paper-dim">Glass holds</span>
+                <Stepper
+                  value={customMl}
+                  onChange={setCustom}
+                  step={CUSTOM_STEP}
                   min={CUSTOM_MIN}
                   max={CUSTOM_MAX}
-                  step={CUSTOM_STEP}
-                  value={customMl}
-                  onChange={(e) => setCustom(Number(e.target.value))}
-                  aria-label="Glass size in mL"
-                  className="min-w-0 flex-1 accent-[var(--color-ember)]"
+                  label="Custom glass size"
                 />
-                <button
-                  type="button"
-                  onClick={() => setCustom(customMl + CUSTOM_STEP)}
-                  aria-label="5 mL bigger"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-smoke text-lg font-semibold text-paper ring-1 ring-smoke-light active:scale-95"
-                >
-                  +
-                </button>
               </div>
-              <p className="text-center text-[11px] text-paper-dim">
-                Portions start at ⅓ · 60% · 85% full. Fine-tune them later with the cup button.
+              <p className="text-[11px] text-paper-dim">
+                Portions start at ⅓ · 60% · 85% full. Change them later with the glass button.
               </p>
             </div>
           )}

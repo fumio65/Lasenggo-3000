@@ -1258,6 +1258,72 @@ compiled or flashed by the user, so all `[~]` until it runs on the board.
     behind `SHOW_DEBUG_BADGES = false` in `src/App.jsx`; set it to true to show them
     again while debugging. Nothing else changed (auth, the database and sync still
     run). Not yet tested by the user.
+- [ ] Change the turn order mid-session (user-reported, `app/reorder-mid-session`)
+  - Owner: fumio65 · Branch: `app/reorder-mid-session`
+  - Notes (2026-12-12): Manage participants had no way to reorder; only Who's joining
+    did. Each row now has the dotted drag handle plus small ↑/↓ arrows, and a "Now"
+    tag on whoever's turn it is. The drag is shared with Who's joining in
+    `src/shared/hooks/useDragReorder.js` (handles a page or a scrolling list box) and
+    `src/shared/components/DragHandle.jsx`. The turn stays with the same person after
+    a reorder, and so does Undo (`useTurnManager` follows the person, not the
+    position). The order is saved in new `participants.seat` (local + Supabase), so
+    Resume and History keep it; older sessions without seats keep insertion order.
+    Supabase migration `participants_seat` applied on `vpwlwpyzcgrrpyylmnlb`
+    2026-12-12 after the user restored the paused project; verified via REST.
+    Not yet tested by the user.
+- [ ] Drink for them / Extra shot list shows everyone (user-reported, `app/stand-in-list-all`)
+  - Owner: fumio65 · Branch: `app/reorder-mid-session`
+  - Notes (2026-12-12): the picker silently left out the person whose turn it is and
+    anyone paused, so people looked missing, and it was capped at 288px with a hidden
+    scroll. It now lists everyone in turn order; the turn owner ("Their turn") and
+    paused people ("Paused") are greyed out and can't be picked. The dialog grows to
+    the screen height and only scrolls past that. Long names wrap to two lines
+    instead of cutting off. The picker is its own component now
+    (`StandInPicker.jsx`). Not yet tested by the user.
+- [ ] Say whose turn it is out loud (user-requested, `app/turn-voice`)
+  - Owner: fumio65 · Branch: `app/reorder-mid-session`
+  - Notes (2026-12-12): whenever the turn lands on someone new (session start, Pass,
+    a finished drink, a pause or Undo moving it) the phone says the person's
+    first name ("Juan") (`src/features/session/turnVoice.js`). Uses
+    `@capacitor-community/text-to-speech` (new dependency; the phone's own voice,
+    offline; the browser's speech in `npm run dev`), a Filipino voice (`fil-PH`) when
+    the phone has one. On by default, remembered per phone; switched by a speaker
+    button next to the drink-timer pill under the ring, and Menu → Say whose turn
+    (switching it on says a sample). First said "Juan, tagay!"; the user asked for
+    just the name (2026-12-12). Wording lives in `turnPhrase`.
+    `npx cap sync android` run. Not yet tested by the user.
+- [ ] Easier glass & portion editor (user-reported, `app/portion-editor-v2`)
+  - Owner: fumio65 · Branch: `app/reorder-mid-session`
+  - Notes (2026-12-12): the user found the custom glass / portion editor hard to use.
+    Rebuilt `PortionSheet.jsx` (now "Glass & portions"): all three portions on screen at
+    once, one line each with a small cup filled to that level, "% full", and − / +
+    (new shared `src/shared/components/Stepper.jsx`, hold to repeat; 5 mL steps up to
+    a 60 mL glass, 10 mL above). Editing a size no longer changes what's poured (the
+    old Light / Standard / Heavy buttons did both); the row being poured says
+    "Pouring". The drag-in-the-cup, slider and typed mL field are gone, and a Custom
+    glass size uses the same stepper (was a keyboard field), as does the Start
+    session glass picker's Custom size (was a slider). Header and Done stay fixed;
+    only the middle scrolls. Checked by screenshot at 390×844 and 360×640, White and
+    Dark, shot glass and baso. Not yet tested by the user.
+- [ ] Long names fit inside the turn ring (found in a 22-person stress check,
+  `app/ring-long-names`)
+  - Owner: fumio65 · Branch: `app/reorder-mid-session`
+  - Notes (2026-12-12): a long current name ("Jose Bartolome Mercado Jr.") spilled
+    over the ring's dots and the "Current turn" label. `TurnRing` now steps the name
+    down a size by length and longest word (`nameSize`), up to three lines for the
+    longest names. Checked by screenshot at 360px with 22 people, three long names;
+    Manage participants and the stand-in picker were checked the same way.
+    Not yet tested by the user.
+- [ ] Manage participants sheet redesign (user-requested, `app/manage-participants-polish`)
+  - Owner: fumio65 · Branch: `app/reorder-mid-session`
+  - Notes (2026-12-12): header with "N in the circle · N paused" and a Done pill stays
+    put while the body scrolls (the list used to be its own small scroll box, which
+    clipped the first/last row). Rows show a seat number (filled for whoever's up,
+    dashed while paused), "Up now" or "Paused · reason" under the name instead of
+    chips beside it, Pause / Resume, and chevron arrows. The pause-reason chips open
+    inside the row being paused instead of below the list. "Turn order" / "Someone
+    just joined?" section labels match the Menu sheet. Checked by screenshot at
+    390×844 and 360×640 in White and Dark. Not yet tested by the user.
 - [x] Pour sound ends with the pump (user-reported, `fw/poured-on-stop`)
   - Owner: fumio65 · Branch: `ble/esp32-link`
   - Notes (2026-12-11): with the scale on, the firmware only sent `POURED` after the

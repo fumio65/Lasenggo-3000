@@ -4,6 +4,10 @@ import { useTurnTimer } from './useTurnTimer'
 import { TurnRing } from './TurnRing'
 import { SessionLog } from './SessionLog'
 import { ParticipantManagerSheet } from './ParticipantManagerSheet'
+import { StandInPicker } from './StandInPicker'
+import { sayTurn, setTurnVoice, stopSpeaking, useTurnVoice } from './turnVoice'
+import { SpeakerIcon } from '../../shared/components/SpeakerIcon'
+import { SpeakerOffIcon } from '../../shared/components/SpeakerOffIcon'
 import { usePourVolume } from '../pour/usePourVolume'
 import { eventMl, resetDrinkGlass, saveSelectedPortion } from '../pour/portions'
 import { BackIcon } from '../../shared/components/BackIcon'
@@ -34,6 +38,7 @@ import {
   switchToDrink,
   cancelQueuedDrink,
   getSessionDrinkHistory,
+  setParticipantSeats,
 } from '../storage/sessionQueries'
 import { findOrCreatePerson } from '../storage/peopleQueries'
 import { VolumeInput } from '../../shared/components/VolumeInput'
@@ -75,6 +80,7 @@ export function ActiveSessionScreen({
   onViewHistory,
   onRenameParticipant,
   onAddParticipant,
+  onReorderParticipants,
   onReconnect,
 }) {
   // UX pass: live session log, shown in the SessionLog side panel — replaces
@@ -653,6 +659,22 @@ export function ActiveSessionScreen({
     setManagingParticipants(false)
   }
 
+  // app/reorder-mid-session: drag in Manage participants. Reorders the live
+  // list (useTurnManager keeps the turn on the same person) and saves each
+  // person's seat so Resume and History keep this order.
+  function handleReorderParticipants(from, to) {
+    if (from === to) return
+    const next = [...participants]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    onReorderParticipants?.(from, to)
+    if (sessionId) {
+      setParticipantSeats(next.map((p) => p.id)).catch((err) =>
+        console.error('Failed to save the new turn order', err),
+      )
+    }
+  }
+
   const activeCount = participants.length - pausedIds.size
 
   // Session log breakdown (Light/Standard/Heavy, mL) needs to know which
@@ -932,7 +954,21 @@ export function ActiveSessionScreen({
     return null
   }
 
+  // app/turn-voice: say whose turn it is whenever the turn lands on someone
+  // new (session start, Pass, a finished drink, a pause or Undo moving it).
+  // Keyed on the person, so reordering or renaming someone else doesn't
+  // repeat it. Stops talking when the session screen goes away.
+  const turnVoiceOn = useTurnVoice()
+  const currentRef = useRef(current)
+  currentRef.current = current
+  useEffect(() => {
+    if (current?.id) sayTurn(currentRef.current)
+  }, [current?.id])
+  useEffect(() => () => stopSpeaking(), [])
+
   // Who can step in: anyone in the round except the person whose turn it is.
+  // The picker still lists everyone (the rest greyed out); this count
+  // only decides whether the stand-in buttons are enabled.
   const standInCandidates = participants.filter((p) => p.id !== current?.id && !pausedIds.has(p.id))
 
   // app/drink-outcome: records the outcome on the POUR row, then moves the
@@ -1268,6 +1304,8 @@ export function ActiveSessionScreen({
               pausedIds={pausedIds}
               pauseReasons={pauseReasons}
               onRename={handleRename}
+              onReorder={handleReorderParticipants}
+              currentId={current?.id ?? null}
               onPause={pauseParticipant}
               onResume={resumeParticipant}
               onAdd={handleAddParticipant}
@@ -1761,6 +1799,9 @@ export function ActiveSessionScreen({
               one tap; "Off" is its own option rather than a separate
               toggle, since there's nothing else to configure once it's
               off. */}
+          {/* app/turn-voice: timer pill + the speaker that says whose turn
+              it is, side by side under the ring. */}
+          <div className="flex items-center gap-2">
           <div className="relative">
             <button
               type="button"
@@ -1806,6 +1847,25 @@ export function ActiveSessionScreen({
                 </button>
               </div>
             )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !turnVoiceOn
+              setTurnVoice(next)
+              if (next) sayTurn(current, { force: true })
+            }}
+            aria-pressed={turnVoiceOn}
+            aria-label={turnVoiceOn ? 'Say whose turn: on' : 'Say whose turn: off'}
+            title={turnVoiceOn ? 'Says whose turn it is. Tap to mute.' : 'Tap to say whose turn it is'}
+            className={`flex h-[30px] w-[30px] items-center justify-center rounded-full ring-1 transition active:scale-95 ${
+              turnVoiceOn
+                ? 'bg-smoke-light text-paper ring-smoke-light'
+                : 'bg-smoke text-paper-dim ring-smoke-light hover:text-paper'
+            }`}
+          >
+            {turnVoiceOn ? <SpeakerIcon className="h-3.5 w-3.5" /> : <SpeakerOffIcon className="h-3.5 w-3.5" />}
+          </button>
           </div>
           {alarmSheetOpen && <AlarmSoundSheet onClose={() => setAlarmSheetOpen(false)} />}
 
@@ -2048,52 +2108,16 @@ export function ActiveSessionScreen({
       )}
 
       {/* app/stand-in-drink: pick who drinks, either for the current person
-          (salo) or as an extra shot while their turn waits. Same dialog
-          shape as the Tapon confirm below. */}
+          (salo) or as an extra shot while their turn waits. */}
       {standInPicker && current && !pendingPour && (
-        <div
-          className="fixed inset-0 z-30 flex items-end justify-center bg-ink/70 p-4 backdrop-blur-sm sm:items-center"
-          onClick={() => setStandInPicker(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="stand-in-title"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md space-y-3 rounded-2xl bg-smoke p-5 ring-1 ring-smoke-light"
-          >
-            <div className="space-y-1">
-              <h2 id="stand-in-title" className="font-display text-base font-semibold text-paper">
-                {standInPicker === 'salo' ? `Who's drinking for ${current.name}?` : 'Who wants an extra shot?'}
-              </h2>
-              <p className="text-sm text-paper-dim">
-                {standInPicker === 'salo'
-                  ? `Counts as a pass for ${current.name}. The turn moves on after.`
-                  : `${current.name}'s turn waits until they're done.`}
-              </p>
-            </div>
-            <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto">
-              {standInCandidates.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => handlePickStandIn(p)}
-                  className="truncate rounded-xl bg-ink px-3 py-3 text-sm font-semibold text-paper ring-1 ring-smoke-light transition hover:bg-smoke-light active:scale-95"
-                >
-                  {p.name}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              autoFocus
-              onClick={() => setStandInPicker(null)}
-              className="w-full rounded-xl px-3 py-2 text-sm font-semibold text-paper ring-1 ring-smoke-light transition hover:bg-smoke-light active:scale-95"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        <StandInPicker
+          kind={standInPicker}
+          participants={participants}
+          current={current}
+          pausedIds={pausedIds}
+          onPick={handlePickStandIn}
+          onClose={() => setStandInPicker(null)}
+        />
       )}
 
       {/* app/drink-outcome: Tapon confirm. Same dialog shape as History's

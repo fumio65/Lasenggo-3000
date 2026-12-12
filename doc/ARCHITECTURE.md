@@ -87,6 +87,11 @@ participants (
                                           -- regardless, so an old session never
                                           -- changes if a roster name is renamed
                                           -- or the roster entry is deleted later.
+  seat integer               -- place in the turn order, 0 = first
+                              -- (app/reorder-mid-session). Set at Start
+                              -- session and on every Manage participants
+                              -- reorder; null on older rows, which keep
+                              -- insertion order (rowid).
 )
 
 -- A recurring "who comes to tagayan" roster, separate from any one session's

@@ -33,9 +33,9 @@ export async function createSession(participants, name = '', drinkName = '', dri
       statement: 'INSERT INTO sessions (id, device_id, name, started_at, ended_at, synced_at, mode) VALUES (?, NULL, ?, ?, NULL, NULL, ?)',
       values: [sessionId, trimmedName, startedAt, mode === 'hardware' ? 'hardware' : 'manual'],
     },
-    ...participants.map((p) => ({
-      statement: 'INSERT INTO participants (id, session_id, name, person_id, synced) VALUES (?, ?, ?, ?, 0)',
-      values: [p.id, sessionId, p.name, p.personId ?? null],
+    ...participants.map((p, seat) => ({
+      statement: 'INSERT INTO participants (id, session_id, name, person_id, seat, synced) VALUES (?, ?, ?, ?, ?, 0)',
+      values: [p.id, sessionId, p.name, p.personId ?? null, seat],
     })),
     // app/drink-tracking: the drink/mL fields on "Who's joining" are
     // optional (same as session name/pass limit) — only logged at all if
@@ -126,9 +126,28 @@ export async function deleteEvent(eventId) {
  * optional, same as createSession above. */
 export async function addSessionParticipant(sessionId, participantId, name, personId = null) {
   const db = getDatabase()
+  // app/reorder-mid-session: seats are 0..n-1, so the row count is the
+  // next free seat (the end of the line). On a session from before seats
+  // existed the others are NULL, read as 0, so this still sorts last.
   await db.run(
-    'INSERT INTO participants (id, session_id, name, person_id, synced) VALUES (?, ?, ?, ?, 0)',
-    [participantId, sessionId, name, personId],
+    `INSERT INTO participants (id, session_id, name, person_id, seat, synced)
+     VALUES (?, ?, ?, ?, (SELECT COUNT(*) FROM participants WHERE session_id = ?), 0)`,
+    [participantId, sessionId, name, personId, sessionId],
+    false,
+  )
+}
+
+/** app/reorder-mid-session: saves a new turn order from the Manage
+ * participants sheet. `orderedIds` is the whole session's participant ids
+ * in their new order; each row gets its index as `seat` and is marked
+ * unsynced so the order reaches Supabase too. */
+export async function setParticipantSeats(orderedIds) {
+  const db = getDatabase()
+  await db.executeSet(
+    orderedIds.map((id, seat) => ({
+      statement: 'UPDATE participants SET seat = ?, synced = 0 WHERE id = ?',
+      values: [seat, id],
+    })),
     false,
   )
 }
@@ -454,9 +473,8 @@ export async function resumeSession(sessionId) {
 }
 
 /** app/history-resume: the session row plus its participants in turn
- * order (`ORDER BY rowid`, the same insertion order addSessionParticipant
- * wrote them in - there's no separate "turn position" column, rowid is
- * already exactly that), including `person_id` - getSessionDetail's own
+ * order (`seat`, app/reorder-mid-session; rows from before that column
+ * fall back to insertion order, `rowid`), including `person_id` - getSessionDetail's own
  * participants query leaves that out since it only needs it for display
  * stats, but resuming needs it to carry into the in-memory roster
  * (App.jsx's useParticipants) the same way adding someone normally does. */
@@ -473,7 +491,7 @@ export async function getSessionForResume(sessionId) {
        FROM participants pa
        LEFT JOIN people pe ON pe.id = pa.person_id
       WHERE pa.session_id = ?
-      ORDER BY pa.rowid`,
+      ORDER BY COALESCE(pa.seat, 0), pa.rowid`,
     [sessionId],
   )
   return { session, participants: participantsResult.values ?? [] }
@@ -522,7 +540,7 @@ export async function getSessionDetail(sessionId) {
      LEFT JOIN events e ON e.participant_id = p.id
      WHERE p.session_id = ?
      GROUP BY p.id
-     ORDER BY p.rowid`,
+     ORDER BY COALESCE(p.seat, 0), p.rowid`,
     [sessionId],
   )
 

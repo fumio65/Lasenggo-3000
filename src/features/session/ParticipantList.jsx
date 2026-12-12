@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { DeviceStatusPill } from '../ble/DeviceStatusPill'
 import { PumpCleanBanner } from '../pour/PumpCleanBanner'
 import { usePumpCleanReminder } from '../pour/pumpCleanReminder'
@@ -13,10 +13,8 @@ import { VolumeInput } from '../../shared/components/VolumeInput'
 import { DrinkNameInput } from '../../shared/components/DrinkNameInput'
 import { parseVolumeToMl, volumeMlToInput } from '../pour/volumeUnits'
 import { usePourVolume } from '../pour/usePourVolume'
-
-// app/smooth-drag-reorder: one easing for every row slide (drag gap,
-// drop settle, arrow-button FLIP) so they all feel like the same motion.
-const SHIFT_TRANSITION = 'transform 200ms cubic-bezier(0.2, 0, 0, 1)'
+import { useDragReorder } from '../../shared/hooks/useDragReorder'
+import { DragHandle } from '../../shared/components/DragHandle'
 
 function ParticipantRow({
   participant,
@@ -26,10 +24,7 @@ function ParticipantRow({
   onMoveUp,
   onMoveDown,
   rowRef,
-  onDragPointerDown,
-  onDragPointerMove,
-  onDragPointerUp,
-  onDragPointerCancel,
+  dragHandleProps,
   isDragging,
   isEditing,
   editFirst,
@@ -51,30 +46,12 @@ function ParticipantRow({
           : 'hover:bg-smoke-light'
       }`}
     >
-      {/* Big touch target (44px tall) around a small grip glyph: the old
-          single-character handle was hard to hit with a thumb. */}
-      <button
-        type="button"
-        onPointerDown={(e) => onDragPointerDown(e, participant.id)}
-        onPointerMove={onDragPointerMove}
-        onPointerUp={onDragPointerUp}
-        onPointerCancel={onDragPointerCancel}
-        onLostPointerCapture={onDragPointerUp}
-        onContextMenu={(e) => e.preventDefault()}
-        aria-label={`Drag to reorder ${participant.name}`}
-        className={`-my-2 -ml-1.5 flex h-11 w-9 shrink-0 touch-none select-none items-center justify-center rounded-lg transition-colors ${
-          isDragging ? 'cursor-grabbing text-ember' : 'cursor-grab text-paper-dim/60 hover:text-paper'
-        }`}
-      >
-        <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true">
-          <circle cx="9" cy="6" r="1.6" />
-          <circle cx="15" cy="6" r="1.6" />
-          <circle cx="9" cy="12" r="1.6" />
-          <circle cx="15" cy="12" r="1.6" />
-          <circle cx="9" cy="18" r="1.6" />
-          <circle cx="15" cy="18" r="1.6" />
-        </svg>
-      </button>
+      <DragHandle
+        {...dragHandleProps}
+        isDragging={isDragging}
+        label={`Drag to reorder ${participant.name}`}
+        className="-my-2 -ml-1.5"
+      />
       <span className="w-5 font-display text-sm text-paper-dim">{index + 1}</span>
       {/* app/edit-participant-pre-session: tapping a name here edits it
           right on "Who's joining" - the same name copy that goes into
@@ -320,231 +297,12 @@ export function ParticipantList({
     }
   }
 
-  // --- Drag-to-reorder + FLIP animation ---------------------------------
-  //
-  // app/smooth-drag-reorder: the list is NOT reordered while dragging. The
-  // dragged row follows the finger via a transform written straight to the
-  // DOM (no React render per pointer move), the other rows slide aside to
-  // open a gap where it would land, and onReorder runs once, on drop, after
-  // the row has settled into that gap. The old version reordered on every
-  // midpoint crossing, which moved the row in the layout while its finger
-  // offset still counted from the original spot, so it jumped a whole row
-  // each time, and swap checks ran against rows that were mid-animation.
-  const rowRefs = useRef(new Map())
-  const prevTopsRef = useRef(new Map())
-  const dragRef = useRef(null)
-  const settlingRef = useRef(false)
-  const committedDropRef = useRef(false)
-  const [draggingId, setDraggingId] = useState(null)
-
-  function setRowRef(id, node) {
-    if (node) rowRefs.current.set(id, node)
-    else rowRefs.current.delete(id)
-  }
-
-  // FLIP for arrow-button reorders: measure each row's new position,
-  // snap it back to its old one, then let it glide to the new one. After a
-  // drag drop the rows are already showing their new positions (via the
-  // drag transforms), so those transforms are just cleared, before paint,
-  // with no FLIP.
-  useLayoutEffect(() => {
-    const justDropped = committedDropRef.current
-    committedDropRef.current = false
-    if (justDropped) {
-      rowRefs.current.forEach((node) => {
-        node.style.transition = 'none'
-        node.style.transform = ''
-      })
-      settlingRef.current = false
-    }
-
-    const newTops = new Map()
-    rowRefs.current.forEach((node, id) => {
-      newTops.set(id, node.getBoundingClientRect().top + window.scrollY)
-    })
-
-    if (!justDropped) {
-      const prevTops = prevTopsRef.current
-      const toRelease = []
-      rowRefs.current.forEach((node, id) => {
-        const prevTop = prevTops.get(id)
-        const newTop = newTops.get(id)
-        if (prevTop == null || newTop == null || prevTop === newTop) return
-        node.style.transition = 'none'
-        node.style.transform = `translateY(${prevTop - newTop}px)`
-        toRelease.push(node)
-      })
-      if (toRelease.length > 0) {
-        requestAnimationFrame(() => {
-          toRelease.forEach((node) => {
-            node.style.transition = SHIFT_TRANSITION
-            node.style.transform = ''
-          })
-        })
-      }
-    }
-
-    prevTopsRef.current = newTops
-  }, [participants])
-
-  useEffect(() => () => cancelAnimationFrame(dragRef.current?.raf ?? 0), [])
-
-  function handleDragPointerDown(e, id) {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    if (dragRef.current || settlingRef.current) return
-    e.preventDefault()
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-
-    // Measure every row once, at pickup, in page coordinates (so
-    // auto-scroll mid-drag doesn't throw the math off).
-    const slots = participants
-      .map((p) => {
-        const node = rowRefs.current.get(p.id)
-        if (!node) return null
-        const rect = node.getBoundingClientRect()
-        return { id: p.id, node, top: rect.top + window.scrollY, height: rect.height }
-      })
-      .filter(Boolean)
-    const from = slots.findIndex((sl) => sl.id === id)
-    if (from === -1) return
-    const gap = slots.length > 1 ? Math.max(0, slots[1].top - (slots[0].top + slots[0].height)) : 0
-
-    slots.forEach((sl, i) => {
-      sl.node.style.transition = i === from ? 'none' : SHIFT_TRANSITION
-    })
-    dragRef.current = {
-      id,
-      from,
-      target: from,
-      pointerId: e.pointerId,
-      startY: e.clientY,
-      startScroll: window.scrollY,
-      lastY: e.clientY,
-      slots,
-      gap,
-      raf: 0,
-    }
-    setDraggingId(id)
-    dragRef.current.raf = requestAnimationFrame(autoScrollTick)
-  }
-
-  function handleDragPointerMove(e) {
-    const d = dragRef.current
-    if (!d || e.pointerId !== d.pointerId) return
-    d.lastY = e.clientY
-    updateDragPosition()
-  }
-
-  function updateDragPosition() {
-    const d = dragRef.current
-    if (!d) return
-    const { slots, from } = d
-    const me = slots[from]
-    const first = slots[0]
-    const last = slots[slots.length - 1]
-
-    // Keep the row within the list (a little overshoot feels natural).
-    const minDy = first.top - me.top - 12
-    const maxDy = last.top + last.height - (me.top + me.height) + 12
-    const rawDy = d.lastY - d.startY + (window.scrollY - d.startScroll)
-    const dy = Math.max(minDy, Math.min(maxDy, rawDy))
-    me.node.style.transform = `translateY(${dy}px) scale(1.03)`
-
-    // Landing index = how many other rows have their middle above the
-    // dragged row's middle. Uses the pickup measurements, never live
-    // (animating) positions, so it can't flicker back and forth.
-    const center = me.top + me.height / 2 + dy
-    let target = 0
-    slots.forEach((sl, i) => {
-      if (i !== from && sl.top + sl.height / 2 < center) target++
-    })
-    if (target === d.target) return
-    d.target = target
-
-    const shift = me.height + d.gap
-    slots.forEach((sl, i) => {
-      if (i === from) return
-      let offset = 0
-      if (from < target && i > from && i <= target) offset = -shift
-      else if (target < from && i >= target && i < from) offset = shift
-      sl.node.style.transform = offset ? `translateY(${offset}px)` : ''
-    })
-  }
-
-  // Scroll the page while the finger is held near the top/bottom edge, so
-  // a row can be dragged past what's on screen in a long list.
-  function autoScrollTick() {
-    const d = dragRef.current
-    if (!d) return
-    const edge = 80
-    const vh = window.innerHeight
-    let speed = 0
-    if (d.lastY < edge) speed = -Math.ceil((edge - d.lastY) / 5)
-    else if (d.lastY > vh - edge) speed = Math.ceil((d.lastY - (vh - edge)) / 5)
-    if (speed !== 0) {
-      const before = window.scrollY
-      window.scrollBy(0, speed)
-      if (window.scrollY !== before) updateDragPosition()
-    }
-    d.raf = requestAnimationFrame(autoScrollTick)
-  }
-
-  function finishDrag(commit) {
-    const d = dragRef.current
-    if (!d) return
-    dragRef.current = null
-    cancelAnimationFrame(d.raf)
-    settlingRef.current = true
-
-    const { slots, from } = d
-    const target = commit ? d.target : from
-    const me = slots[from]
-    if (!commit) {
-      slots.forEach((sl, i) => {
-        if (i !== from) sl.node.style.transform = ''
-      })
-    }
-
-    // Glide the row into the gap it's dropping into.
-    let offset = 0
-    if (target > from) for (let i = from + 1; i <= target; i++) offset += slots[i].height + d.gap
-    else for (let i = target; i < from; i++) offset -= slots[i].height + d.gap
-    me.node.style.transition = SHIFT_TRANSITION
-    me.node.style.transform = `translateY(${offset}px)`
-
-    let done = false
-    const settle = (ev) => {
-      if (ev && (ev.target !== me.node || ev.propertyName !== 'transform')) return
-      if (done) return
-      done = true
-      me.node.removeEventListener('transitionend', settle)
-      clearTimeout(timer)
-      setDraggingId(null)
-      if (target !== from) {
-        // The layout effect clears the transforms before the reordered
-        // list paints, so there's no one-frame jump.
-        committedDropRef.current = true
-        onReorder(from, target)
-      } else {
-        slots.forEach((sl) => {
-          sl.node.style.transition = 'none'
-          sl.node.style.transform = ''
-        })
-        settlingRef.current = false
-      }
-    }
-    me.node.addEventListener('transitionend', settle)
-    const timer = setTimeout(settle, 280)
-  }
-
-  function handleDragPointerUp() {
-    finishDrag(true)
-  }
-
-  function handleDragPointerCancel() {
-    finishDrag(false)
-  }
-  // -----------------------------------------------------------------------
+  // Drag-to-reorder + FLIP animation (app/smooth-drag-reorder), shared
+  // with the in-session Manage participants sheet.
+  const { rowRef: setRowRef, handleProps: dragHandleProps, draggingId } = useDragReorder(
+    participants,
+    onReorder,
+  )
 
   // app/people-roster: deliberately does NOT touch the `people` roster here.
   // Adding someone to "Who's joining" is provisional — they can still be
@@ -764,10 +522,7 @@ export function ParticipantList({
                     onMoveUp={() => onMoveUp(participant.id)}
                     onMoveDown={() => onMoveDown(participant.id)}
                     rowRef={(node) => setRowRef(participant.id, node)}
-                    onDragPointerDown={handleDragPointerDown}
-                    onDragPointerMove={handleDragPointerMove}
-                    onDragPointerUp={handleDragPointerUp}
-                    onDragPointerCancel={handleDragPointerCancel}
+                    dragHandleProps={dragHandleProps(participant.id)}
                     isDragging={draggingId === participant.id}
                     isEditing={editingId === participant.id}
                     editFirst={editFirst}

@@ -156,7 +156,7 @@ async function syncSessions(db, deviceId) {
 
 async function syncParticipants(db) {
   const result = await db.query(
-    'SELECT id, session_id, name, person_id FROM participants WHERE synced = 0',
+    'SELECT id, session_id, name, person_id, seat FROM participants WHERE synced = 0',
   )
   const rows = result.values ?? []
   if (rows.length === 0) return 0
@@ -169,6 +169,7 @@ async function syncParticipants(db) {
     session_id: r.session_id,
     name: r.name,
     person_id: r.person_id,
+    seat: r.seat ?? null,
   }))
   const { error } = await supabase.from('participants').upsert(payload)
   if (error) throw error

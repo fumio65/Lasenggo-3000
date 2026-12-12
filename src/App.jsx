@@ -388,6 +388,7 @@ function App() {
             onViewHistory={() => setScreen('history')}
             onRenameParticipant={renameParticipant}
             onAddParticipant={addParticipant}
+            onReorderParticipants={reorderParticipants}
             onReconnect={retryReconnect}
           />
         </div>

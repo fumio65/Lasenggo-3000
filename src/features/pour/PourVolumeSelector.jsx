@@ -112,7 +112,6 @@ export function PourVolumeSelector({
           kind={kind}
           settings={settings}
           selectedId={volumeId}
-          onSelect={onChange}
           onChangeSettings={onChangeSettings}
           onClose={() => setEditing(false)}
         />

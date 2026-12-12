@@ -24,6 +24,17 @@ function useRingSize() {
   return size
 }
 
+// The longest word decides how small the name has to go (a long single
+// word can't wrap), and the whole length decides it too (more words means
+// more lines).
+function nameSize(name, ringSize) {
+  const longestWord = Math.max(0, ...name.split(/\s+/).map((w) => w.length))
+  const small = ringSize < 200
+  if (name.length > 18 || longestWord > 9) return small ? 'line-clamp-3 text-base' : 'line-clamp-3 text-xl'
+  if (name.length > 11 || longestWord > 7) return small ? 'line-clamp-2 text-xl' : 'line-clamp-2 text-2xl'
+  return small ? 'line-clamp-2 text-2xl' : 'line-clamp-2 text-3xl'
+}
+
 export function TurnRing({ participants, currentIndex, current, pausedIds }) {
   const size = useRingSize() // px
   const radius = size / 2 - 14
@@ -60,12 +71,16 @@ export function TurnRing({ participants, currentIndex, current, pausedIds }) {
         )
       })}
 
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center">
+      {/* Long names step down a size (three lines for the longest), so they stay
+          inside the ring instead of spilling over the dots. */}
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-7 text-center">
         <p className="text-xs text-paper-dim">Current turn</p>
         <h1
-          className={`font-display font-semibold tracking-tight break-words text-paper ${
-            size < 200 ? 'text-2xl' : 'text-3xl'
-          }`}
+          title={current?.name}
+          className={`font-display font-semibold leading-tight tracking-tight break-words text-paper ${nameSize(
+            current?.name ?? '',
+            size,
+          )}`}
         >
           {current?.name ?? '—'}
         </h1>

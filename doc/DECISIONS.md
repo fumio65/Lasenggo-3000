@@ -2933,3 +2933,39 @@ color does.
   from the network; if decoding fails the old synthesized clink/chime play instead.
 - **Revisit if:** the user records the real pump pouring into a glass; that recording
   could replace the synthesized pour.
+
+## Turn order is a saved `seat`, and the turn follows the person (2026-12-12)
+- **Decision:** `participants.seat` (0 = first) stores each person's place in the turn
+  order; it's written at Start session and whenever Manage participants reorders, and
+  every "in turn order" query sorts by `COALESCE(seat, 0), rowid`. Reordering
+  mid-session keeps the turn with whoever had it.
+- **Why:** turn order used to be insertion order (`rowid`), which a reorder can't
+  change, so Resume and History would have snapped back to the old order. Rows from
+  before the column are NULL and still read in insertion order, so no backfill.
+  `useTurnManager` stores the turn as a list position; without following the person,
+  moving someone would silently hand the turn (and Undo) to whoever slid into that
+  position.
+
+## Turn voice uses the phone's text-to-speech plugin (2026-12-12)
+- **Decision:** `app/turn-voice` speaks through `@capacitor-community/text-to-speech`,
+  not the browser's `speechSynthesis`, with `fil-PH` when the phone has it.
+- **Why:** the Android WebView doesn't provide `speechSynthesis`, so the web API
+  would be silent on the real app. The plugin uses Android's own TTS engine, which
+  works offline (the app must run without internet), and falls back to
+  `speechSynthesis` in a browser. A Filipino voice reads Filipino names
+  correctly; an English voice is the fallback.
+- **Revisit if:** the group wants a different phrase or a voice per person; the
+  wording lives in `turnPhrase` in `turnVoice.js`.
+
+## Portion editor: steppers, all three portions at once (2026-12-12)
+- **Decision:** `app/portion-editor-v2` replaces the one-portion-at-a-time editor
+  (drag the cup / slider / typed mL) with three rows, each with − / + (hold to
+  repeat), and editing never changes the portion being poured.
+- **Why:** the user found the old editor hard to use. Its Light / Standard / Heavy
+  buttons both picked the pour and the portion being edited, so fixing Heavy switched
+  the pour to Heavy; three controls set the same number, the main one a hidden drag
+  gesture; small changes (20 → 25 mL) were fiddly; and on a short phone the controls
+  fell below the screen. Steppers are exact, need no keyboard, and match the rule of
+  preferring steppers/chips over number fields on a phone.
+- **Supersedes:** the cup-drag / slider / mL-field part of "Portions per glass, every
+  pour stores its mL" above; the per-glass presets and stored mL are unchanged.

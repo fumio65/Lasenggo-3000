@@ -71,7 +71,7 @@ export async function pullSessions() {
       { data: remoteEvents, error: eventsError },
       { data: remoteDrinks, error: drinksError },
     ] = await Promise.all([
-      supabase.from('participants').select('id, session_id, name, person_id').in('session_id', missingIds),
+      supabase.from('participants').select('id, session_id, name, person_id, seat').in('session_id', missingIds),
       supabase
         .from('events')
         .select('id, session_id, participant_id, type, volume, ml, note, outcome, left_ml, pour_kind, for_participant_id, timestamp')
@@ -94,8 +94,8 @@ export async function pullSessions() {
       })),
       ...(remoteParticipants ?? []).map((p) => ({
         statement:
-          'INSERT OR IGNORE INTO participants (id, session_id, name, person_id, synced) VALUES (?, ?, ?, ?, 1)',
-        values: [p.id, p.session_id, p.name, p.person_id],
+          'INSERT OR IGNORE INTO participants (id, session_id, name, person_id, seat, synced) VALUES (?, ?, ?, ?, ?, 1)',
+        values: [p.id, p.session_id, p.name, p.person_id, p.seat ?? null],
       })),
       ...(remoteEvents ?? []).map((e) => ({
         statement:

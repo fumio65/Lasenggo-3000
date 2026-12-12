@@ -131,14 +131,18 @@ compile + flash is the test. The Bluetooth contract exists in three copies:
 `doc/ARCHITECTURE.md` (BLE API), `src/features/ble/protocol.js`, and the top of the
 sketch. Change all three together.
 
-## Current state (as of 2026-12-09)
+## Current state (as of 2026-12-12)
 
-Branch `ble/esp32-link` (from `main` after PR #30) carries the ESP32 Bluetooth link
-plus a long run of session-screen and timer follow-ups, all listed in the Change log
-below, all committed in `cd6844f` (pushed to `origin/ble/esp32-link`). Many of those follow-ups are still
-unchecked in `doc/TASKS.md` until the user tests them.
+`ble/esp32-link` was merged to `main` up to `dcaf97b` (PRs #31, #32); its last commit
+`58e33ec` (load cell, hose fill, pour sound picker) is pushed but not yet merged.
+Branch `app/reorder-mid-session` (from `58e33ec`) carries the 2026-12-12 work listed in
+the Change log below: turn-order reorder with `participants.seat`, the Manage
+participants redesign, the stand-in picker showing everyone, long names in the ring,
+the turn voice, and the Glass & portions editor rebuild. Those tasks stay unchecked in
+`doc/TASKS.md` until the user tests them.
 `android/` gradle files may show changes from `npx cap sync android`; they come from
-plugin installs (e.g. `@capacitor/haptics`), not hand edits.
+plugin installs (e.g. `@capacitor/haptics`, `@capacitor-community/text-to-speech`), not
+hand edits.
 
 Hardware: relay + 385 diaphragm pump wired and calibrated (30 mL/s). Load cell is wired
 to the HX711 only; LED ring, cup platform and load-cell calibration are not started, so
@@ -467,3 +471,36 @@ Don't let it grow into a second `TASKS.md` — if an entry below is purely
   go through `startPourSound` so it follows this choice. Updated `doc/TASKS.md`.
 - 2026-12-11 — Behavior change, same branch: `app/hide-debug-badges` (auth / db / sync
   pills hidden behind `SHOW_DEBUG_BADGES` in `src/App.jsx`). Updated `doc/TASKS.md`.
+- 2026-12-12 — New feature, new branch `app/reorder-mid-session` (from `ble/esp32-link`):
+  drag / arrows to change the turn order in Manage participants. The drag now lives in
+  `src/shared/hooks/useDragReorder.js` + `DragHandle.jsx`; any new reorderable list
+  should use those. New `participants.seat` (local + Supabase): anything that lists a
+  session's participants "in turn order" must sort by `COALESCE(seat, 0), rowid`, not
+  `rowid`. Process note: the Supabase project can be paused (status INACTIVE); check
+  `get_project` before a migration and ask the user before restoring it. Updated
+  `doc/TASKS.md`, `doc/DECISIONS.md`, `doc/ARCHITECTURE.md`.
+- 2026-12-12 — UI, same branch: `app/manage-participants-polish` (Manage participants
+  redesigned: seat numbers, status line under each name, inline pause reasons, fixed
+  header with a scrolling body). Process note: on this Windows machine there's no
+  Playwright, but headless Edge works for layout checks
+  (`msedge --headless=new --screenshot`); it won't go below ~500px wide, so load the
+  preview inside a 390px `<iframe>` on a host page. Updated `doc/TASKS.md`.
+- 2026-12-12 — Behavior change, same branch: `app/stand-in-list-all` (Drink for them /
+  Extra shot list everyone; the turn owner and paused people are greyed out with a
+  reason instead of left out). Lesson: a picker that can't offer someone should show
+  them disabled with why, not hide them. Updated `doc/TASKS.md`.
+- 2026-12-12 — Fix, same branch: `app/ring-long-names` (TurnRing sizes the current
+  name to fit, up to three lines). Process note: check layouts with a lot of data too
+  (20+ people, long names), not just the happy path. Updated `doc/TASKS.md`.
+- 2026-12-12 — New feature, same branch: `app/turn-voice` (the phone says the first
+  name, "Juan", when the turn moves; speaker button under the ring + Menu → Say whose turn;
+  new dependency `@capacitor-community/text-to-speech`). Any new spoken prompt should
+  go through `turnVoice.js`. Menu rows can now be switches (`toggle` on an item in
+  `AppMenuSheet.jsx`). Environment: `npx cap sync android` works after
+  `npm install --no-save typescript` (doesn't touch package.json). Updated
+  `doc/TASKS.md`, `doc/DECISIONS.md`.
+- 2026-12-12 — Behavior change, same branch: `app/portion-editor-v2` (Glass & portions
+  editor rebuilt: three stepper rows, editing doesn't change the pour, Custom glass
+  size by stepper in both the editor and the Start session picker). Any new "set a
+  size/number" control should use `src/shared/components/Stepper.jsx`. Updated
+  `doc/TASKS.md`, `doc/DECISIONS.md`.

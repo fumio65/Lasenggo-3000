@@ -38,6 +38,28 @@ export function useTurnManager(participants, { onEvent, passLimit = null, paused
   const [passStreaks, setPassStreaks] = useState({})
   const [undoSnapshot, setUndoSnapshot] = useState(null)
 
+  // app/reorder-mid-session: the turn is stored as a list position, so
+  // when the list is reordered (Manage participants drag), move that
+  // position, and the Undo snapshot's, to wherever the same person landed.
+  // Done during render (React's "adjust state when a prop changes"
+  // pattern), not in an effect, so the pause effect below and the turn
+  // ring never see the old position against the new order.
+  const [prevParticipants, setPrevParticipants] = useState(participants)
+  if (prevParticipants !== participants) {
+    const follow = (index) => {
+      const person = prevParticipants[index % Math.max(prevParticipants.length, 1)]
+      const moved = person ? participants.findIndex((p) => p.id === person.id) : -1
+      return moved === -1 ? index : moved
+    }
+    setPrevParticipants(participants)
+    const nextIndex = follow(currentIndex)
+    if (nextIndex !== currentIndex) setCurrentIndex(nextIndex)
+    if (undoSnapshot) {
+      const undoIndex = follow(undoSnapshot.currentIndex)
+      if (undoIndex !== undoSnapshot.currentIndex) setUndoSnapshot({ ...undoSnapshot, currentIndex: undoIndex })
+    }
+  }
+
   // app/pause-participant: a paused person is skipped when the turn
   // reaches them — stepping forward (not just +1) until it lands on
   // someone not in `pausedIds`, or giving up after a full lap if
